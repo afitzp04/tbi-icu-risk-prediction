@@ -8,17 +8,20 @@ Outputs: data/models/<model>_<feature_set>_<search_type>.joblib     fitted model
 Run from project root folder
 
 Design notes:
-- testing set still uninvolved
+- test set not used here
 - each model is pipeline i.e., preprocessor -> classifier
 - pipeline is re-fitted for every CV fold so imputation medians and scaling are learned from training folds only
-- folds grouped by patient so one patient's visits never in both folds
+- folds grouped by patient so patient's visits are never in both training and validation fold
 - class weighting deals with the mild class imbalance of 44% ICU
-- therefore SMOTE not required due to its mildness!
--  Hyperparameters chosen by grid or randomised search to maximise AUROC
+- therefore SMOTE (synthetic oversampling) is not required due to its mildness
+- hyperparameters chosen by grid or randomised search to maximise AUROC
 """
 
 
 # Imports
+
+import os # silence FutureWarnings
+os.environ["PYTHONWARNINGS"] = "ignore: :FutureWarning"
 
 import warnings
 from pathlib import Path
@@ -56,7 +59,7 @@ n_iter = 40
 
 # Scores
 
-# sklearn returns negative Brier (higher -> better) but will be flipped later in tune() later
+# sklearn returns negative Brier (higher -> better) but will be flipped in tune() later
 scoring = {"auroc": "roc_auc", 
            "recall": "recall",
            "precision": "precision",
@@ -67,7 +70,7 @@ scoring = {"auroc": "roc_auc",
 # Candidate models function
 def candidate_models():
     """Returns {name: (classifier, parameter grid)}
-    Gridkeys start with model__ so classifier becomes step called "model" in pipeline
+    Gridkeys start with model__ because classifier is pipeline step called "model"
     Grids are small to avoid fitting to noise
     """
 
@@ -88,7 +91,7 @@ def candidate_models():
         ),
     }
 
-    # XGBoost = gradient boosting to build trees one after another that correct previous one
+    # XGBoost = gradient boosting: builds trees one after another, each correcting errors of the previous one
     # class weighting (scale_pos_weight) not used in this mild imbalance scenario
     try:
         from xgboost import XGBClassifier
@@ -117,9 +120,9 @@ def candidate_models():
         # skip if not installed
         print("lightgbm not installed: skipped (pip install lightgbm)")
 
-    # Neural network = connected unit layers learn non linear patterns
+    # Neural network = layers of connected units that learn non-linear patterns
     # small to match small dataset of approx 1800 stays
-    # early_stopping holds training data back and stops when improvement stops
+    # early_stopping holds back 10% of training data and stops when score stops improving
     # MLPClassifier has no class_weight option which is acceptable in this mild imbalance
     models["mlp"] = (
         MLPClassifier(max_iter = 1000, early_stopping = True, random_state = random_state),
@@ -190,7 +193,7 @@ def tune(name, classifier, grid, X, y, groups):
     else:
         search = GridSearchCV(pipe, grid, scoring = scoring, refit = "auroc", cv = cv, n_jobs = -1)
 
-    # groups passes -> patient remains on same fold
+    # groups passed so all patient's stays remains in same fold
     search.fit(X, y, groups = groups)
 
     # mean and sd of scores for best setting, averaged over five folds
@@ -211,13 +214,15 @@ def tune(name, classifier, grid, X, y, groups):
 # Run
 
 def main():
-    # sklearn warnings e.g., convergence hidden to keep reliable output
+    # sklearn warnings e.g., convergence hidden to keep output readable
     warnings.filterwarnings("ignore", category = UserWarning)
+    # hide penalty warnings
+    warnings.filterwarnings("ignore", category = FutureWarning)
 
     train = pd.read_pickle(train_path)
     X, y, groups = train["X"], train["y"], train["groups"]
 
-    fs = train.get("feature_set", "A") # from preproccesing.py, defaults to A
+    fs = train.get("feature_set", "A") # from preproccessing.py, defaults to A
     print("Feature set", fs, ":", X.shape[1], "features")
     
     print("Training set:", len(y), "stays", groups.nunique(), "patients, ICU rate", round(y.mean() * 100, 1), "%")
@@ -245,7 +250,7 @@ def main():
     out_csv = results_dir / ("cv_results_" + fs + "_" + search_type + ".csv")
     summary.to_csv(out_csv, index = False)
 
-    print("Cross-Validation summary (training set only and ESI baseline AUROC = 0.697):")
+    print("Cross-Validation summary (training set only and ESI baseline AUROC = 0.696):")
     print(summary[["model", "auroc", "auroc_sd", "recall", "precision", "f1", "brier"]]
           .to_string(index = False))
     print("\nModels saved to", model_dir)

@@ -9,7 +9,7 @@ Design notes:
 - only information available at ED triage is used as feature
 - steps that learn from data (e.g., filling missing values or scaling) not applied here
 - they are defined in make_preprocessor() and fitted later on training data only to prevent leakage
-- train/test split is by patient to prevent duplication across sets
+- train/test split is by patient so no patient appears in both sets and repeat visits cannot leak
 """
 
 
@@ -37,12 +37,12 @@ out_dir = root / "data" / "processed"
 outcome = "icu_24h"
 
 
-# Secondary feature sets
+# Feature sets
 
-# A = baseline (vitals, age, sex...)
+# A = baseline triage variables (vitals, age, sex, pain, ESI, arrival mode, flags)
 # B = A + chief complaint flags
 # C = B + derived vital sign features
-feature_set = ("B")
+feature_set = "B"
 
 # Ablation i.e., removing information to measure its contribution to model performance
 # drop_esi = True -> removes ESI acuity columns
@@ -51,9 +51,9 @@ drop_esi = False
 
 # chief complaint flags = 1 when free-text complaint matches pattern below, otherwise = 0
 # patterns:
-    # \b = word boundary e.g., "ich" for "intracranial hemorrhage" will not match "which"
+    # \b = word boundary e.g., "ich" for "intracerebral hemorrhage" will not match "which"
     # | = "or" -> matches listed terms
-    # partial words match longer words that contain it e.g., confus means confused, confusion
+    # partial word matches longer words that contain it e.g., confus means confused, confusion
 
 chief_complaint_flags = {
     "cc_ich":            r"\bich\b|head bleed|intracerebral|intraparenchymal",                      # brain tissue bleed
@@ -67,7 +67,8 @@ chief_complaint_flags = {
 # fixed seed for reproducibility
 random_state = 42
 
-# continuous features: missing values filled, scaled, standardiseed later by make_preprocessor()
+# continuous features: missing values filled with training median
+# then standardiseed later by make_preprocessor()
 numeric = ["age", "temperature", "heartrate", "resprate", "o2sat", "sbp", "dbp", "pain_score"]
 
 # columns describe what occurs after triage -> NEVER used as features
@@ -94,10 +95,11 @@ def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
     # binary flags
     X["male"] = (cohort["gender"] == "M").astype(int)
     X["triage_bypassed"] = cohort["triage_bypassed"].astype(int)   # whole triage form is blank
-    X["pain_unable"] = cohort["pain_unable"].astype(int)           # pain not assessed
+    X["pain_unable"] = cohort["pain_unable"].astype(int)           # pain could not be assessed -> proxy for consciousness
     
-    # whereESI acuity is categorised 1-5 and missing acuity is assumed to be informative
-    # combine ESI 3-5 due to rarity of ESI 4-5
+    # where ESI acuity is categorised as ESI (1, 2, 3plus)
+    # missing acuity is kept as own category as it is assumed to be informative
+    # ESI 4 and 5 combined with 3 to form 3plus due to rarity of ESI 4 and 5
     esi = cohort["acuity"].map({1: "1", 2: "2", 3: "3plus", 4: "3plus", 5: "3plus"}).fillna("missing")
     # get_dummies -> turn categories into their own 0/1 columns
     X = X.join(pd.get_dummies(esi, prefix = "esi", dtype = int))
@@ -118,7 +120,7 @@ def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
         for name, pattern in chief_complaint_flags.items():
             X[name] = complaint.str.contains(pattern, regex = True).astype(int)
 
-    # Feature set C -> vitals
+    # Feature set C -> derived vital sign features
 
     # standard clinical thresholds chosen for vitals
     # missing vital gives zero in Yes/No flag
@@ -126,7 +128,7 @@ def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
     # shock_index remains missing when either value is missing
     # but later filled with training median like other continuous columns
     if feature_set == "C":
-        X["shock_index"] = cohort["heartrate"] / cohort["sbp"]          # > 0.9 -> shock
+        X["shock_index"] = cohort["heartrate"] / cohort["sbp"]          # > 0.9 suggests shock
         X["hypoxia"] = (cohort["o2sat"] < 94).astype(int)               # low oxygen saturation
         X["hypotension"] = (cohort["sbp"] < 90).astype(int)             # low blood pressure
         X["hypertension"] = (cohort["sbp"] > 160).astype(int)           # raised BP (possible Cushing response where BP rises to keep blood flowing to brain)
@@ -151,7 +153,7 @@ def split_by_patient(X, y, groups, test_folds=3, n_folds=10):
     fold = np.zeros(len(y), dtype = int)
     k = 0
     for train_idx, test_idx in sgkf.split(X, y, groups):
-        fold[test_idx] = k # held out in this fold
+        fold[test_idx] = k # record which of 10 folds each stay is in
         k = k + 1
     return fold < test_folds
 
