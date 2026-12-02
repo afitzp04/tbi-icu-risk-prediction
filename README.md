@@ -1,9 +1,9 @@
 
 # A machine learning approach to predicting ICU admission in traumatic brain injury patients using emergency department clinical data
 
- This project uses ML models to predict ICU admission within 24 hours for adults with a TBI from emergency department data. Their outcome is predicted using only information available at the time of triage and built from MIMIC-IV-ED 2.2 and linked to MIMIC-IV 3.1 databases using unique and anonymous patient identifiers.
+ This project uses ML models to predict ICU admission within 24 hours for adults with a TBI from emergency department data. Admission outcome is predicted using only information available at the time of triage and built from MIMIC-IV-ED 2.2 and linked to MIMIC-IV 3.1 databases using unique and de-identified patient identifiers.
  
- Five models are compared with the nurse-assigned Emergency Severity Index (ESI): logistic regression, random forest, XGBoost, LightGBM, and MLP. They are evaluated using techniques for a full scope. These include paired bootstrap confidence intervals, calibration, decision curve analysis, and sensitivity analysis.
+ Five models are compared with the nurse-assigned Emergency Severity Index (ESI): logistic regression, random forest, XGBoost, LightGBM, and MLP. They are evaluated with paired bootstrap confidence intervals, calibration, decision curve analysis, subgroup and sensitivity analysis, and explained with SHAP and an explanatory logistic regression.
 
 ## Summarised sequence of steps
 
@@ -29,30 +29,30 @@ python src/eval.py # final mode
 
 ```
 notebooks/
-exploration.ipynb   cohort building, outcome, missingness, cleaning,
-                       feature flags, saves the cohort used by every script
+    exploration.ipynb      cohort building, outcome, missingness, cleaning,
+                           feature flags, saves the cohort used by every script
 
 src/
-preprocessing.py       builds features, splits via patient (70/30),
-                       defines preprocessor fitted inside cross-validation
+    preprocessing.py       builds features, splits via patient (70/30),
+                           defines preprocessor fitted inside cross-validation
 
-models.py              tunes and trains five models with patient grouped
-                       cross validation
+    models.py              tunes and trains five models with patient grouped
+                           cross validation
     
-eval.py                evaluates models against ESI (dev or final mode)
+    eval.py                evaluates models against ESI (dev or final mode)
     
-explainability.py      SHAP (logistic regression and XGBoost) and adjusted
-                       odds ratios
+    explainability.py      SHAP (logistic regression and XGBoost) and adjusted
+                           odds ratios
 
-results/                aggregate tables (.csv) and figures (.png) only
+results/                   aggregate tables (.csv) and figures (.png) only
 
-data/                   (not committed due to data usage agreements)
-mimic-iv-ed-2.2/ed/     raw MIMIC-IV-ED files
-mimic-iv-3.1/hosp/      raw MIMIC-IV hosp files
-mimic-iv-3.1/icu/       raw MIMIC-IV icu files
-interim/                cohort.pkl from the notebook
-processed/              train.pkl, test.pkl
-models/                 fitted models (.joblib)
+data/                      (not committed due to data usage agreements)
+    mimic-iv-ed-2.2/ed/    raw MIMIC-IV-ED files
+    mimic-iv-3.1/hosp/     raw MIMIC-IV hosp files
+    mimic-iv-3.1/icu/      raw MIMIC-IV icu files
+    interim/               cohort.pkl from the notebook
+    processed/             train.pkl, test.pkl
+    models/                fitted models (.joblib)
 
 requirements.txt
 ```
@@ -112,7 +112,7 @@ Place `.csv.gz` files as below as the code uses these folder names as pathways:
 ## Running setup
 
 ### 1. Exploration (first pass)
-- Restart and run cells of the `exploration.ipynb` notebook up to `"Summarise and save explorations:"`
+- Restart and run cells of the `exploration.ipynb` notebook up to and including `"Summarise and save explorations:"`
 - Builds cohort (2606 stays) and saves `data/interim/cohort.pkl` and `results/attrition.csv`
 
 
@@ -122,7 +122,7 @@ python src/preprocessing.py
 ```
 - Builds features and patient-level splits
 - Saves `data/processed/train.pkl` and `test.pkl`
-- Prints 1824 training stays and 782 test stays with 0 patients duplicated in these sets
+- Prints 1824 training stays and 782 test stays with 0 patients in both sets
 
 
 ### 3. Exploration (second pass)
@@ -166,7 +166,7 @@ python src/eval.py # mode = "final"
 
 ## Settings
 
-Each file has settings block at the top that can be changed for rerunning the script accordingly
+Each file has settings block at the top that can be changed for rerunning the script and those following it accordingly
 
 | Script | Setting | Values | Effect |
 | --- | --- | --- | --- |
@@ -187,7 +187,7 @@ Listed in docstrings at beginning of each script:
 
 | Script | Saved to `results/` |
 | --- | --- |
-| notebook | `attrition.csv`, `fig_icu_timing.png`, `fig_triage_boxplots.png` |
+| exploration.ipynb | `attrition.csv`, `fig_icu_timing.png`, `fig_triage_boxplots.png` |
 | models.py | `cv_results_<feature_set>_<search_type>.csv` |
 | eval.py | `eval_<mode>_metrics.csv`, `eval_<mode>_comparisons.csv`, `eval_<mode>_subgroups.csv`, `eval_<mode>_sensitivity.csv`, `eval_<mode>_thresholds.csv`, `eval_<mode>_decision_curve.csv`, `fig_<mode>_roc.png`, `fig_<mode>_calibration.png`, `fig_<mode>_decision_curve.png` |
 | explainability.py | `shap_lr_importance.csv`, `shap_comparison.csv`, `explanatory_odds_ratios.csv`, `fig_shap_lr_bar.png`, `fig_shap_lr_summary.png`, `fig_odds_ratios.png` |
@@ -202,11 +202,11 @@ Listed in docstrings at beginning of each script:
 
 ## Running without MIMIC database access
 
-MIMIC data cannot be shared, so without PhysioNet access the pipeline cannot be run on "real" data. The saved results and figures in `results/` show the outputs wihtout identifying patient information. ///////// synthetic or demo data ?
+MIMIC data cannot be shared, so without PhysioNet access the pipeline cannot be run on "real" data. The saved results and figures in `results/` show the outputs without identifying patient information. ///////// synthetic or demo data ?
 
 ## Data usage
 
 PhysioNet data usage agreement does not allow sharing MIMIC data with third parties. Therefore:
 - Everything in `data/` (raw files, cohort, splits, models, patient-level predictions) is excluded using `.gitignore`
-- Notebooks outputs, including head(), are stripped before committing using `nbstripout`
+- Notebooks outputs (including head() previews of patient rows) are stripped before committing using `nbstripout`
 - Aggregate results are committed and subgroup cells with fewer than 10 stays are suppressed
