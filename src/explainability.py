@@ -1,8 +1,8 @@
 """
-Explainability: which features drive the models' predictions using SHAP
+Explainability: which features drive the model predictions using SHAP
 
-Inputs:  data/processed/train.pkl                      (src/preprocessing.py)
-        data/models/<model>_<set>_<search>.joblib     (src/models.py)
+Inputs: data/processed/train.pkl                      src/preprocessing.py
+        data/models/<model>_<set>_<search>.joblib     src/models.py
 
 Outputs:
         results/shap_lr_importance.csv       mean |SHAP|, coefficient and odds ratio per feature
@@ -12,15 +12,16 @@ Outputs:
         results/fig_shap_lr_bar.png          mean |SHAP| bar chart, logistic regression
 
 Design notes:
-- SHAP (SHapley Additive exPlanations) splits each prediction into a contribution
-  from every feature. SHAP values are on the log-odds scale. Positive = pushes predicted
-  ICU risk up, negative = down
-- Explanations computed on the training set so testing set stays untouched
+- SHAP (SHapley Additive exPlanations) splits each prediction into contribution
+  from every feature. SHAP values are on the log-odds scale, where positive values push predicted
+  ICU risk up, and negative values push it down
+- Explanations computed on training set and testing set stays untouched
 - Logistic regression (the primary model): with linear model, SHAP value of
-  feature j for patient is exactly  coefficient_j x (patient's value_j - average value_j),
-  computed on the preprocessed features. This is computed and checked by shap.LinearExplainer
-
+  feature j for patient is exactly  coefficient_j x (patient's value_j - average value_j), amd is
+  computed on the preprocessed features.
+  This is computed and checked by shap.LinearExplainer
 """
+
 
 # Imports
 
@@ -35,18 +36,20 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+
 # Settings
 
-search_type = "random"     # which tuned models to load (matches models.py)
+search_type = "random"     # which model
 top_n = 15                 # features shown in the figures
-max_points = 2000          # patients drawn in the summary plot
+max_points = 2000          # patients drawn in summary plot
 
 root = Path(__file__).resolve().parents[1]
 processed = root / "data" / "processed"
 model_dir = root / "data" / "models"
 results_dir = root / "results"
 
-# Readable feature names for figures/tables/report
+
+# Readable feature names for figures/tables/report etc
 
 feature_labels = {
     "age": "Age", "temperature": "Temperature", "heartrate": "Heart rate", "resprate": "Respiratory rate",
@@ -61,95 +64,112 @@ feature_labels = {
     "cc_fall": "Complaint: fall", "shock_index": "Shock index",
 }
 
-accent = "#2a78d6"
+accent = "#5aa2f9"
 
+# Feature labelling function
 def label(name):
     return feature_labels.get(name, name)
 
+
 # SHAP values
 
+# Transformed features function
 def transformed(pipe, X):
+    """Features after pipeline's preprocessing i.e., median imputation + scaling
     """
-    Features after the pipeline's preprocessing (median imputation + scaling), with names
-    """
-    
+
+    # from preprocessor step in pipeline
+    # transforms X to preprocessed features used by model
     prep = pipe.named_steps["prep"]
     Xt = prep.transform(X)
     return pd.DataFrame(np.asarray(Xt, dtype = float), columns = prep.get_feature_names_out(), index = X.index)
 
+# Linear SHAP value function
 def linear_shap(pipe, X):
+    """Exact SHAP values for the logistic regression pipeline (log-odds scale)
     """
-    Exact SHAP values for the logistic regression pipeline (log-odds scale)
-    """
-    
+
+    # multiply preprocessed features by coefficient
+    # obtains SHAP value for that feature
     Xt = transformed(pipe, X)
     coef = pipe.named_steps["model"].coef_.ravel()
     shap_values = (Xt - Xt.mean()) * coef
     return shap_values, Xt, pd.Series(coef, index = Xt.columns)
 
+# Ensure SHAP values sum to log-odds prediction from model
 def check_against_library(pipe, Xt, shap_values):
+    """If shap is installed, confirm the hand-computed values match shap.LinearExplainer
     """
-    If shap is installed, confirm the hand-computed values match shap.LinearExplainer
-    """
-    
+
+    # sklearn warning
     try:
         import shap
     except ImportError:
         print("  (shap not installed: skipping the library cross-check)")
         return
+    # use shap.LinearExplainer and compare to computed values
     explainer = shap.LinearExplainer(pipe.named_steps["model"],
                                      shap.maskers.Independent(Xt.values, max_samples=len(Xt)))
     lib = np.asarray(explainer.shap_values(Xt.values))
     gap = float(np.max(np.abs(lib - shap_values.values)))
     print(f"  cross-check with shap.LinearExplainer: max difference {gap:.2e}")
 
+# Tree models SHAP values function
 def tree_shap(pipe, X):
-    """
-    SHAP values for a tree model (XGBoost) via shap.TreeExplainer
+    """SHAP values for a tree model (XGBoost) via shap.TreeExplainer
     """
 
+    # returns one SHAP value per feature per patient
+    # on log-odds scale
     import shap
     Xt = transformed(pipe, X)
     values = shap.TreeExplainer(pipe.named_steps["model"]).shap_values(Xt)
-    values = values[1] if isinstance(values, list) else values      # versions may return one array per class
+    values = values[1] if isinstance(values, list) else values      # return one array per class
     return pd.DataFrame(np.asarray(values), columns = Xt.columns, index = Xt.index)
+
 
 # Explanatory model: adjusted odds ratios with reference categories
 
-reference = ["esi_2", "arrival_ambulance"]   # most common category in each group for comparison
+# for categorical features, reference becomes most common category in that group
+reference = ["esi_2", "arrival_ambulance"]
 
-# Continuous features reported per clinically meaningful unit
+
+# continuous features reported via clinically meaningful unit
 units = {"age": (10, "per 10 years"), "temperature": (1, "per 1 °F"), "heartrate": (10, "per 10 bpm"),
          "resprate": (1, "per 1 breath/min"), "o2sat": (1, "per 1%"), "sbp": (10, "per 10 mmHg"),
          "dbp": (10, "per 10 mmHg"), "pain_score": (1, "per 1 point"), "shock_index": (0.1, "per 0.1")}
 
 
+# Odds ratios function
 def explanatory_odds_ratios(X, y):
-    """
-    Unpenalised logistic regression with reference categories - returns ORs with 95% CIs.
-
-    Missing continuous values are filled with training median (triage_bypassed
-    flag carries the information that they were missing). Columns that do not vary
-    and reference categories are dropped
-    
+    """Unpenalised logistic regression with reference categories -> returns odds ratios with 95% CIs
+    Missing continuous values are filled with training median (triage_bypassed flag carries
+    information that they were missing).
+    Columns do not vary and reference categories are dropped
     """
 
+    # drop columns with no variance and reference categories
     from sklearn.linear_model import LogisticRegression
     from scipy.stats import norm
+    
+    # Z is X with reference categories dropped and continuous features standardised to 1 SD
     Z = X.drop(columns = [c for c in reference if c in X.columns]).copy()
     for col, (step, _) in units.items():
         if col in Z:
             Z[col] = Z[col].fillna(Z[col].median()) / step
     Z = Z.loc[:, Z.nunique() > 1].astype(float)
 
+    # fit logistic regression to get coefficients and standard errors
     model = LogisticRegression(penalty = None, max_iter = 10000).fit(Z, y)
     
-    # Standard errors from the inverse of the information matrix X'WX (with intercept)
-    D = np.column_stack([np.ones(len(Z)), Z.values])
-    p = model.predict_proba(Z)[:, 1]
-    cov = np.linalg.pinv(D.T @ (D * (p * (1 - p))[:, None]))
-    se = np.sqrt(np.diag(cov))[1:]
-    beta = model.coef_.ravel()
+    # standard errors from covariance matrix of coefficients
+    D = np.column_stack([np.ones(len(Z)), Z.values]) # D -> design matrix with intercept
+    p = model.predict_proba(Z)[:, 1] # p -> predicted probability of ICU admission
+    cov = np.linalg.pinv(D.T @ (D * (p * (1 - p))[:, None])) # cov -> covariance matrix of coefficients
+    se = np.sqrt(np.diag(cov))[1:] # se -> standard errors of coefficients (excludes intercept)
+    beta = model.coef_.ravel() # beta -> coefficients of features (excludes intercept)
+    
+    # create table
     out = pd.DataFrame({
         "feature": [label(c) for c in Z.columns],
         "per": [units[c][1] if c in units else "yes vs no" for c in Z.columns],
@@ -159,27 +179,31 @@ def explanatory_odds_ratios(X, y):
         "p_value": 2 * norm.sf(np.abs(beta / se)),
     }, index = Z.columns)
     
-    # Separation: category where nearly everyone had same outcome gives estimate
-    # that runs off towards 0 or infinity. Flagged not reported
+    # flag unstable estimates with wide CIs
+    # e.g., separation -> very few patients in one category
     unstable = (out["ci_high"] > 1e3) | (out["ci_low"] < 1e-3)
     out["note"] = np.where(unstable, "unstable estimate (separation or very few patients)", "")
     return out.sort_values("odds_ratio", ascending = False)
 
 
+# Figure for adjusted odds ratios function
 def plot_odds_ratios(table, path):
-    """
-    Forest plot of adjusted odds ratios (log scale) and reference line at 1
+    """Forest plot of adjusted odds ratios (log scale) and reference line at 1
     """
 
-    t = table[table["note"] == ""].iloc[::-1]      # unstable estimates not drawn
-    sig = (t["ci_low"] > 1) | (t["ci_high"] < 1)   # CI excludes 1 -> blue
+    # drop instability from frame to avoid extreme values in plot
+    t = table[table["note"] == ""].iloc[::-1]      
+    sig = (t["ci_low"] > 1) | (t["ci_high"] < 1)   # CI does not cross 1 -> significant
     fig, ax = plt.subplots(figsize = (7.5, 0.3 * len(t) + 1.3))
     ys = np.arange(len(t))
+
     ax.hlines(ys, t["ci_low"], t["ci_high"], color = np.where(sig, accent, "#b5b4ad"), lw = 1.8)
     ax.scatter(t["odds_ratio"], ys, color = np.where(sig, accent, "#b5b4ad"), s = 22, zorder = 3)
     ax.axvline(1, color = "#8a8984", lw = 0.9, ls = "--")
     ax.set_xscale("log")
-    lo, hi = t["ci_low"].min(), t["ci_high"].max()
+    
+    lo, hi = t["ci_low"].min(), t["ci_high"].max() # range
+    # rounded ticks on log scale
     ticks = [v for v in [0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16] if lo / 1.5 <= v <= hi * 1.5]
     ax.set_xticks(ticks, [f"{v:g}" for v in ticks])
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
@@ -187,43 +211,59 @@ def plot_odds_ratios(table, path):
     ax.set_xlabel("Adjusted odds ratio of ICU admission (95% CI, log scale)  <- lower risk | higher risk ->")
     ax.set_title("Adjusted odds ratios (reference: ESI 2, ambulance arrival)", loc = "left", fontsize = 11)
     ax.spines[["top", "right", "left"]].set_visible(False)
+   
     fig.tight_layout()
     fig.savefig(path, dpi = 300, bbox_inches = "tight")
     
     plt.close(fig)
 
+
 # Figures
 
+# Bar chart function
 def plot_bar(importance, path):
+    """Bar chart of mean |SHAP| values for top features
+    """
+
     top = importance.head(top_n).iloc[::-1]
     fig, ax = plt.subplots(figsize = (7, 0.32 * len(top) + 1.2))
     ax.barh([label(f) for f in top.index], top.values, color = accent, height = 0.6)
+    
     for i, v in enumerate(top.values):
         ax.text(v, i, f" {v:.3f}", va="center", fontsize = 8, color = "#3f3f3c")
     ax.set_xlabel("Mean |SHAP value| (average impact on log-odds of ICU admission)")
     ax.set_title("Most influential features, logistic regression (training set)", loc = "left", fontsize = 11)
     ax.spines[["top", "right"]].set_visible(False)
     ax.set_xlim(0, top.values.max() * 1.18)
+    
     fig.tight_layout()
-    fig.savefig(path, dpi = 300, bbox_inches = "tight")
+    fig.savefig(path)
+    
     plt.close(fig)
 
+
+# Summarise
+
+# Summary plot function
 def plot_summary(shap_values, X_raw, importance, path, seed=42):
-    """
-    Beeswarm-style summary: one dot per patient per feature.
+    """Beeswarm-style summary: one dot per patient per feature.
     Position = SHAP value, colour = the patient's feature value (light = low, dark = high)
     """
-    
+
+    # random separation of patients to prevent overcrowding on plot
     feats = list(importance.head(top_n).index)[::-1]
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed) # reproducibility
     rows = rng.choice(len(shap_values), size = min(max_points, len(shap_values)), replace = False)
-    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("blue", ["#cde2fb", "#2a78d6", "#0d366b"])
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("blue", ["#d6e6f9", "#3c82d8", "#17365f"])
 
     fig, ax = plt.subplots(figsize = (7.5, 0.36 * len(feats) + 1.6))
+    # "jittering" avoids overlapping
+    # rank by colour
     for i, f in enumerate(feats):
         s = shap_values[f].values[rows]
         raw = X_raw[f].values[rows].astype(float) if f in X_raw else np.full(len(rows), np.nan)
-        # colour by rank in feature (robust for outliers) and missing raw values in grey
+        # more robust colour for outliers
+        # missing raw values in grey
         known = ~np.isnan(raw)
         colour_val = np.full(len(raw), np.nan)
         if known.sum() > 1:
@@ -232,7 +272,7 @@ def plot_summary(shap_values, X_raw, importance, path, seed=42):
         ax.scatter(s[~known], i + jitter[~known], s = 6, color = "#c3c2b7", alpha = 0.7, linewidths = 0)
         ax.scatter(s[known], i + jitter[known], s = 6, c = colour_val[known], cmap = cmap, vmin = 0, vmax = 1,
                    alpha = 0.8, linewidths = 0)
-        
+    
     ax.axvline(0, color = "#8a8984", lw =  0.8)
     ax.set_yticks(range(len(feats)), [label(f) for f in feats], fontsize = 9)
     ax.set_xlabel("SHAP value (impact on log-odds of ICU admission)  <- lowers risk | raises risk ->")
@@ -242,33 +282,39 @@ def plot_summary(shap_values, X_raw, importance, path, seed=42):
     cbar = fig.colorbar(sm, ax = ax, fraction = 0.03, pad = 0.02, ticks = [0, 1])
     cbar.ax.set_yticklabels(["Low", "High"], fontsize = 8)
     cbar.set_label("Feature value (grey = missing, imputed)", fontsize = 8)
+    
     fig.tight_layout()
     fig.savefig(path, dpi = 300, bbox_inches = "tight")
+    
     plt.close(fig)
+
 
 # Run
 
 def main():
+    # warnings
     warnings.filterwarnings("ignore")
     train = pd.read_pickle(processed / "train.pkl")
+    
+    # SHAP values for logistic regression and XGBoost
     X = train["X"]
     fs = train.get("feature_set", "A")
-    results_dir.mkdir(parents = True, exist_ok = True)
+    results_dir.mkdir(parents = True, exist_ok = True) # create if non existing
 
-    # Logistic regression (primary model): exact linear SHAP
+    # logistic regression (primary model): exact linear SHAP
     lr = joblib.load(model_dir / f"logistic_regression_{fs}_{search_type}.joblib")
     print(f"Logistic regression, feature set {fs}: {len(X)} training stays")
     lr_shap, Xt, coef = linear_shap(lr, X)
     check_against_library(lr, Xt, lr_shap)
 
-    # Check patient's log-odds = the same baseline + the sum of their SHAP values
+    # check patient's log-odds = same baseline + sum of their SHAP values
     baseline = lr.decision_function(X) - lr_shap.sum(axis = 1).values
     print(f"  additivity check (spread of baseline, should be ~0): {baseline.std():.2e}")
 
+    # sort mean |SHAP| values to get most influential
     importance = lr_shap.abs().mean().sort_values(ascending = False)
-    # Odds ratio per unit of preprocessed feature: per 1 SD for continuous features
-    # (they are standardised), yes vs no for 0/1 flags
     binary = {f for f in X.columns if set(X[f].dropna().unique()) <= {0, 1}}
+    # create table
     table = pd.DataFrame({
         "feature": [label(f) for f in importance.index],
         "mean_abs_shap": importance.values,
@@ -277,28 +323,32 @@ def main():
         "odds_ratio_per": ["yes vs no" if f in binary else "1 SD" for f in importance.index],
     })
 
+    # save results and figures
     table.round(4).to_csv(results_dir / "shap_lr_importance.csv", index = False)
     plot_bar(importance, results_dir / "fig_shap_lr_bar.png")
     plot_summary(lr_shap, X, importance, results_dir / "fig_shap_lr_summary.png")
 
+    # print top features
     pd.set_option("display.width", 200)
     print(f"\nTop {top_n} features, logistic regression (training set):")
     print(table.head(top_n).round(3).to_string(index = False))
 
-    # Explanatory model: interpretable adjusted odds ratios
-    
+
+    # save adjusted odds ratios
     ors = explanatory_odds_ratios(X, train["y"].values)
     ors.round(4).to_csv(results_dir / "explanatory_odds_ratios.csv", index = False)
     plot_odds_ratios(ors, results_dir / "fig_odds_ratios.png")
     print("\nAdjusted odds ratios (reference: ESI 2, ambulance arrival, training set):")
     print(ors.round(3).to_string(index = False))
 
-    # XGBoost: whether non-linear model relies on the same features
 
+    # XGBoost SHAP values
     xgb_path = model_dir / f"xgboost_{fs}_{search_type}.joblib"
     try:
         xgb_shap = tree_shap(joblib.load(xgb_path), X)
         xgb_importance = xgb_shap.abs().mean()
+
+        # both -> compares feature ranking of both LR and XGBoost
         both = pd.DataFrame({"lr_mean_abs_shap": importance, "xgb_mean_abs_shap": xgb_importance})
         both["lr_rank"] = both["lr_mean_abs_shap"].rank(ascending = False).astype(int)
         both["xgb_rank"] = both["xgb_mean_abs_shap"].rank(ascending = False).astype(int)
@@ -306,9 +356,11 @@ def main():
         both.index = [label(f) for f in both.index]
         both.round(4).to_csv(results_dir / "shap_comparison.csv")
         rho = spearmanr(both["lr_rank"], both["xgb_rank"]).correlation
+
         print(f"\nFeature ranking, logistic regression vs XGBoost (Spearman rho = {rho:.2f}):")
         print(both.head(top_n)[["lr_rank", "xgb_rank"]].to_string())
-    
+
+    # warning if not installed
     except Exception as err:
         print(f"\n(XGBoost comparison skipped: {err.__class__.__name__}: {err}. Try: pip install shap)")
 
