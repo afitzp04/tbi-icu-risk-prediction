@@ -18,11 +18,13 @@ Outputs:
         results/fig_<mode>_calibration.png
         data/processed/predictions_<mode>.pkl  patient-level predictions; not committed
 
+        where mode is either "dev" or "final"
+
 Modes:
-- dev:    evaluates OUT-OF-FOLD predictions on training set, used to build and
-          check evaluation (test set untouched)
-- final:  evaluates held-out test set, ran once after models and features are frozen
-          and report results
+- "dev" ->    evaluates OUT-OF-FOLD predictions on training set, used to build and
+              check evaluation (leaves test set untouched)
+- "final" ->  evaluates held-out test set, ran once after models and features are frozen
+              and report results
 
 Design notes:
 - Decision thresholds chosen on out-of-fold training predictions (never on test set):
@@ -31,8 +33,7 @@ Design notes:
   stay together. The same resamples are used for every model so differences between
   models will be paired
 - Subgroup cells with fewer than min_cell stays are suppressed before saving so saved
-  tables can be committed
-
+  tables can be committed to repository
 """
 
 #  Imports
@@ -57,7 +58,7 @@ from preprocessing import random_state
 
 # Settings
 
-mode = "dev"                       # dev: out-of-fold training predictions, final: test set (run once)
+mode = "dev"                       # "dev": out-of-fold training predictions, "final": test set (run once)
 search_type = "random"             # which tuned models to load
 primary = "logistic_regression"    # simplest of equally best models in CV
 target_recall = 0.80               # catch ≥ 80% of ICU patients (triage: misses cost more than false alarms)
@@ -77,8 +78,8 @@ labels = {"logistic_regression": "Logistic regression", "random_forest": "Random
 
 # fixed colour per model so figures match
 # ESI is grey dashed reference line
-colours = {"logistic_regression": "#2a78d6", "random_forest": "#eb6834", "xgboost": "#1baf7a",
-           "lightgbm": "#eda100", "mlp": "#e87ba4", "esi": "#6b6b66"}
+colours = {"logistic_regression": "#4d8cd9", "random_forest": "#e6794e", "xgboost": "#1ecf91",
+           "lightgbm": "#ecbe5a", "mlp": "#a95374", "esi": "#75756f"}
 
 
 # Data and model definitions
@@ -190,7 +191,7 @@ def style(ax):
 
 def plot_roc(y, preds, aucs, path, title):
     fig, ax = plt.subplots(figsize = (6, 5.5))
-    ax.plot([0, 1], [0, 1], color = "#c3c2b7", lw = 1, ls = ":", label = "Chance (0.50)")
+    ax.plot([0, 1], [0, 1], color = "#b0af9e", lw = 1, ls = ":", label = "Chance (0.50)")
     for name, p in preds.items():
         fpr, tpr, _ = roc_curve(y, p)
         is_esi = name == "esi"
@@ -206,7 +207,7 @@ def plot_roc(y, preds, aucs, path, title):
 
 def plot_calibration(y, preds, path, title):
     fig, ax = plt.subplots(figsize = (6, 5.5))
-    ax.plot([0, 1], [0, 1], color = "#c3c2b7", lw = 1, ls = ":", label = "Perfect calibration")
+    ax.plot([0, 1], [0, 1], color = "#b0af9e", lw = 1, ls = ":", label = "Perfect calibration")
     for name, p in preds.items():
         if name == "esi":
             continue # ESI is rank, not a probability
@@ -246,7 +247,7 @@ def plot_decision_curve(y, preds, path, title):
 
     fig, ax = plt.subplots(figsize = (6.5, 5))
     ax.plot(thr, treat_all, color = "#8a8984", lw = 1.2, label = "Treat all as ICU")
-    ax.axhline(0, color = "#c3c2b7", lw = 1.2, ls = ":", label = "Treat none")
+    ax.axhline(0, color = "#b0af9e", lw = 1.2, ls = ":", label = "Treat none")
     for name, p in preds.items():
         if name == "esi":
             continue # ESI is  rank, not probability
@@ -276,7 +277,7 @@ def plot_decision_curve(y, preds, path, title):
 # Subgroups
 
 def race_group(race):
-    """Collapse detailed race categories from MIMIC into broad groups"""
+    """Detailed race/ethnicity categories from MIMIC into broader groups"""
 
     r = str(race).upper()
     if r.startswith("WHITE"):
@@ -345,10 +346,10 @@ def sensitivity_direct(train, test, models, cohort):
     then compared with ESI on the same patients, with a paired patient bootstrap.
     """
     keep_tr = train["X"]["cc_transfer"] == 0
-    xtr = train["X"][keep_tr].drop(columns = "cc_transfer")    # flag is constant once transfers are removed
+    xtr = train["X"][keep_tr].drop(columns = "cc_transfer") # flag is constant once transfers are removed
     ytr = train["y"][keep_tr].values
     gtr = train["groups"][keep_tr]
-    model = clone(models[primary])                            # same settings, unfitted
+    model = clone(models[primary]) # same settings, unfitted
 
     if mode == "final":
         keep_te = test["X"]["cc_transfer"] == 0
@@ -484,7 +485,7 @@ def main():
    
     show = ["auroc", "auroc_ci_low", "auroc_ci_high", "auprc", "brier", "calibration_slope",
             "sensitivity", "specificity", "ppv", "flagged_%"]
-    print(f"\nPerformance ({where}); thresholds set for {target_recall:.0%} recall on training data:")
+    print(f"\nPerformance ({where}) -> thresholds set for {target_recall:.0%} recall on training data:")
     print(metrics[show].round(3).to_string())
     print("\nAUROC differences (paired bootstrap 95% CI):")
     print(comparisons.round(3).to_string(index = False))

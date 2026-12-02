@@ -1,15 +1,15 @@
-"""Pre-processing: make the cohort ready for model training
+"""Pre-processing: prepare cohort for model training
 
-Inputs: data/interim/cohort.pkl      (saved at end of notebooks/exploration.ipynb)
-Outputs: data/processed/train.pkl    (features, outcome, and patients IDs for training)
-        data/processed/test.pkl     (same for held-out test set)
+Inputs:  data/interim/cohort.pkl     (saved at end of notebooks/exploration.ipynb)
+Outputs: data/processed/train.pkl    (features, outcome, patients IDs for training)
+         data/processed/test.pkl     (same as above but for test set)
 
 Design notes:
 - only information available at ED triage is used as feature
 - steps that learn from data (eg filling missing values or scaling) not applied here
 - they are defined in make_preprocessor() and fitted later on training data only
 - prevents leakage
-- train/test split by patient so no patient appears in both sets
+- train/test split by patient so no patient duplication across the two sets
 """
 
 # Imports
@@ -39,7 +39,7 @@ outcome = "icu_24h"
 # A = baseline (vitals, age, sex...), B = A + chief complaint flags, C = B + derived vitals
 feature_set = ("B")
 
-# Ablation
+# Ablation i.e., removing information
 # drop_esi = True -> removes ESI acuity columns: how much does model add beyond ESI
 drop_esi = False
 
