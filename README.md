@@ -1,7 +1,7 @@
 
 # A machine learning approach to predicting ICU admission in traumatic brain injury patients using emergency department clinical data
 
- ML models predicting ICU admission within 24 hours for adults with a TBI who were admitted from the emergency department using only information available at the time of triage and built from MIMIC-IV-ED 2.2 and linked to MIMIC-IV 2.2 via unique patient identifiers.
+ ML models predicting ICU admission within 24 hours for adults with a TBI who were admitted from the emergency department using only information available at the time of triage and built from MIMIC-IV-ED 2.2 and linked to MIMIC-IV 3.1 via unique patient identifiers.
  
  Five models are compared with the nurse-assigned Emergency Severity Index (ESI): logistic regression, random forest, XGBoost, LightGBM, MLP. They are evaluated using patient-level splits, paired bootstrap confidence intervals, calibration, decision curve analysis, subgroup analysis and sensitivity analysis. Explainability uses SHAP and an explanatory logistic regression.
 
@@ -12,7 +12,7 @@ Summarised sequence of steps required:
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# put MIMIC files into data/ (see Data)
+# put MIMIC files into data/ (see Data setup)
 # run notebook as first pass
 
 python src/preprocessing.py
@@ -48,8 +48,8 @@ results/                   aggregate tables (.csv) and figures (.png) only
 
 data/                      not committed due to Data governance
     mimic-iv-ed-2.2/ed/    raw MIMIC-IV-ED files
-    mimic-iv-2.2/hosp/     raw MIMIC-IV hosp files
-    mimic-iv-2.2/icu/      raw MIMIC-IV icu files
+    mimic-iv-3.1/hosp/     raw MIMIC-IV hosp files
+    mimic-iv-3.1/icu/      raw MIMIC-IV icu files
     interim/               cohort.pkl from the notebook
     processed/             train.pkl, test.pkl, patient-level predictions
     models/                fitted models (.joblib)
@@ -98,25 +98,25 @@ brew install libomp
 
 Credentialled PhysioNet datasets cannot be redistributed according to data usage agreements
 - `MIMIC-IV-ED 2.2`: edstays, triage, vitalsign, diagnosis
-- `MIMIC-IV 2.2`: hosp/patients, hosp/admissions, icu/icustays
+- `MIMIC-IV 3.1`: hosp/patients, hosp/admissions, icu/icustays
 
-`.csv.gz` files placed as below because folder names used paths by code:
+Place `.csv.gz` files as below as the code uses these folder names as pathways:
 - `data/mimic-iv-ed-2.2/ed/edstays.csv.gz`
 - `data/mimic-iv-ed-2.2/ed/triage.csv.gz`
 - `data/mimic-iv-ed-2.2/ed/vitalsign.csv.gz`
 - `data/mimic-iv-ed-2.2/ed/diagnosis.csv.gz`
-- `data/mimic-iv-2.2/hosp/patients.csv.gz`
-- `data/mimic-iv-2.2/hosp/admissions.csv.gz`
-- `data/mimic-iv-2.2/icu/icustays.csv.gz`
+- `data/mimic-iv-3.1/hosp/patients.csv.gz`
+- `data/mimic-iv-3.1/hosp/admissions.csv.gz`
+- `data/mimic-iv-3.1/icu/icustays.csv.gz`
 
 ## Running setup
 
-1. Exploration (first pass):
+### 1. Exploration (first pass):
 - Restart and run cells of the `01_exploration.ipynb` notebook up to and including `"Summarise and save explorations:"`
 - Builds cohort (2606 stays) and saves `data/interim/cohort.pkl` and `results/attrition.csv`
 
 
-2. Pre-processing:
+### 2. Pre-processing
 ```bash
 python src/preprocessing.py
 ```
@@ -125,18 +125,18 @@ python src/preprocessing.py
 - Prints 1824 training stays and 782 test stays with zero patients in both sets
 
 
-3. Exploration (second pass):
-- Run remaining cells of `01_exploration.ipynb` ie, `"Chief complaint terms"` and `"Training baseline figure for reference"` which require train.pkl
+### 3. Exploration (second pass)
+- Run remaining cells of `01_exploration.ipynb` i.e., `"Chief complaint terms"` and `"Training baseline figure for reference"` which require `train.pkl`
 
 
-4. Models:
+### 4. Models
 ```bash
 python src/models.py
 ```
 - Tunes five models (slowest step)
 
 
-5. Evaluation (dev):
+### 5. Evaluation (dev)
 ```bash
 python src/eval.py # mode = "dev"
 ```
@@ -147,7 +147,7 @@ python src/eval.py # mode = "dev"
 - Anything with patient-level data is saved to uncommitted data/processed
 
 
-6. Explainability:
+### 6. Explainability
 ```bash
 python src/explainability.py
 ```
@@ -156,7 +156,7 @@ python src/explainability.py
 - Saves `results/shap_lr_importance.csv`, `shap_comparison.csv`, `explanatory_odds_ratios.csv`, `fig_shap_lr_bar.png`, `fig_shap_lr_summary.png`, `fig_odds_ratios.png`
 
 
-7. Evaluation (final):
+### 7. Evaluation (final)
 ```bash
 python src/eval.py # mode = "final"
 ```
@@ -166,7 +166,7 @@ python src/eval.py # mode = "final"
 
 ## Settings
 
-Each script has settings block at the top that can be changed for rerunning script and following scripts accordingly.
+Each script has settings block at the top that can be changed for rerunning script and ones after it accordingly.
 
 | Script | Setting | Values | Effect |
 | --- | --- | --- | --- |
