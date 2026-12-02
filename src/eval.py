@@ -1,39 +1,40 @@
 """
 Evaluation: performance of models compared to ESI baseline
 
-Inputs: data/processed/train.pkl, data/processed/test.pkl    (src/preprocessing.py)
-        data/models/<model>_<set>_<search>.joblib            (src/models.py)
-        data/interim/cohort.pkl                              (subgroup variables, ESI)
+Inputs: data/processed/train.pkl, data/processed/test.pkl    src/preprocessing.py
+        data/models/<model>_<set>_<search>.joblib            src/models.py
+        data/interim/cohort.pkl                              subgroup variables, ESI
 
 Outputs:
-        results/eval_<mode>_metrics.csv        performance of each model + ESI, with 95% CIs
-        results/eval_<mode>_comparisons.csv     AUROC differences vs ESI and vs logistic regression
-        results/eval_<mode>_subgroups.csv       performance of the primary model in patient subgroups
-        results/eval_<mode>_thresholds.csv      decision threshold chosen for each model
-        results/fig_<mode>_sensitivity.csv      direct arrivals sensitivity analysis
-        results/fig_<mode>_decision_curve.csv   net benefit by threshold
-        results/fig_<mode>_decision_curve.png
-        results/fig_<mode>_roc.png
-        results/fig_<mode>_calibration.png
-        data/processed/predictions_<mode>.pkl  patient-level predictions; not committed
+        results/eval_<mode>_metrics.csv         performance of each model + ESI with 95% CIs
+        results/eval_<mode>_comparisons.csv     AUROC differences vs ESI, vs logistic regression
+        results/eval_<mode>_subgroups.csv       performance of primary model in patient subgroups
+        results/eval_<mode>_thresholds.csv      decision threshold for each model
+        results/eval_<mode>_sensitivity.csv     direct arrivals sensitivity analysis
+        results/eval_<mode>_decision_curve.csv  net benefit by threshold
+        results/fig_<mode>_decision_curve.png   ROC curves, all models + ESI
+        results/fig_<mode>_roc.png              calibration curves
+        results/fig_<mode>_calibration.png      decision curve with ESI rules
+        data/processed/predictions_<mode>.pkl   patient-level predictions -> not committed
 
-        where mode is either "dev" or "final"
+... where mode is either "dev" or "final"
 
 Modes:
-- "dev" ->    evaluates OUT-OF-FOLD predictions on training set, used to build and
+- "dev" ->    evaluates out-of-fold predictions on training set, used to build and
               check evaluation (leaves test set untouched)
-- "final" ->  evaluates held-out test set, ran once after models and features are frozen
+- "final" ->  evaluates held-out test set, run once after models and features are frozen
               and report results
 
 Design notes:
-- Decision thresholds chosen on out-of-fold training predictions (never on test set):
-  highest cut off that still catches target_recall of ICU patients -> fewest false alarms
+- Decision thresholds chosen on out-of-fold training predictions (never on test set)
+- Chooses highest cut off that still catches target_recall of ICU patients i.e., fewest false alarms
 - 95% confidence intervals come from bootstrap resampling patients so repeat visits
   stay together. The same resamples are used for every model so differences between
   models will be paired
 - Subgroup cells with fewer than min_cell stays are suppressed before saving so saved
   tables can be committed to repository
 """
+
 
 #  Imports
 
@@ -55,12 +56,13 @@ from sklearn.metrics import average_precision_score
 
 from preprocessing import random_state
 
+
 # Settings
 
 mode = "dev"                       # "dev": out-of-fold training predictions, "final": test set (run once)
-search_type = "random"             # which tuned models to load
+search_type = "random"             # which model to load
 primary = "logistic_regression"    # simplest of equally best models in CV
-target_recall = 0.80               # catch ≥ 80% of ICU patients (triage: misses cost more than false alarms)
+target_recall = 0.80               # catch ≥ 80% of ICU patients
 n_boot = 1000                      # bootstrap resamples for confidence intervals
 min_cell = 10                      # suppress subgroup results based on fewer stays than this
 n_folds = 5
@@ -81,8 +83,8 @@ colours = {"logistic_regression": "#4d8cd9", "random_forest": "#e6794e", "xgboos
            "lightgbm": "#ecbe5a", "mlp": "#a95374", "esi": "#75756f"}
 
 
-# Data and model definitions
 
+# Data and model definitions function
 def load():
     """Load splits, fitted models and cohort (for ESI and subgroups)"""
     
@@ -96,9 +98,10 @@ def load():
         if path.exists():
             models[name] = joblib.load(path)
         else:
-            print(f"  (no saved model for {name}: {path.name} not found, skipping)")
+            # skip if not tuned
+            print(f"  (no saved model for {name}: {path.name} not found -> skipping)")
 
-    # Split keeps cohort's row numbers so rows can be matched back
+    # split keeps cohort row numbers to match back
     cohort = pd.read_pickle(cohort_path).reset_index(drop=True)
     for part in (train, test):
         assert (cohort.loc[part["X"].index, "subject_id"].values == part["groups"].values).all(), \
@@ -107,10 +110,10 @@ def load():
     return train, test, cohort, models, fs
 
 
+# Out-of-fold tuning function
 def out_of_fold(model, X, y, groups):
-    """Predicted risk for each training stay from model that has never seen this patient
-
-    Tuned pipeline is cloned (same hyperparameters, unfitted) and refitted in
+    """Predicted risk for each training stay from model that has not seen this patient
+    Tuned pipeline is cloned i.e., same hyperparameters, unfitted, and refitted in
     each patient-grouped fold
     """
 
@@ -118,43 +121,55 @@ def out_of_fold(model, X, y, groups):
     return cross_val_predict(clone(model), X, y, groups = groups, cv = cv, method = "predict_proba")[:, 1]
 
 
+# ESI score function
 def esi_score(cohort, index):
-    """ESI as a risk score - lower ESI means more urgent, so scale is flipped.
-    Missing acuity (triage bypassed due to urgency) is treated as most urgent level (0)"""
+    """ESI as a risk score -> lower ESI means more urgent, so scale is flipped.
+    Missing acuity (triage bypassed due to urgency) is treated as most urgent level (0)
+    """
 
     return -cohort.loc[index, "acuity"].fillna(0).values
 
 
+# Threshold function
 def threshold_for_recall(y, p, target):
-    """Highest threshold whose recall is still >= target (fewest false alarms)"""
+    """Highest threshold whose recall is still >= target i.e., gives fewest false alarms
+    """
 
     fpr, tpr, thr = roc_curve(y, p)
     ok = np.where(tpr >= target)[0]
     return float(thr[ok[0]]) if len(ok) else 0.5
 
-# Metrics
 
+# Metric functions
+
+# Classification at threshold function
 def classification_metrics(y, p, threshold):
-    """Sensitivity, specificity, PPV, NPV and F1 at given threshold."""
+    """Sensitivity, specificity, PPV, NPV and F1 at given threshold
+    """
 
+    # patients at or above decided threshold are flagged for ICU admission
     pred = p >= threshold
-    tp, fp = np.sum(pred & (y == 1)), np.sum(pred & (y == 0))
-    fn, tn = np.sum(~pred & (y == 1)), np.sum(~pred & (y == 0))
-    sens = tp / (tp + fn) if tp + fn else np.nan
-    spec = tn / (tn + fp) if tn + fp else np.nan
-    ppv = tp / (tp + fp) if tp + fp else np.nan
-    npv = tn / (tn + fn) if tn + fn else np.nan
-    f1 = 2 * ppv * sens / (ppv + sens) if ppv + sens else np.nan
+    tp, fp = np.sum(pred & (y == 1)), np.sum(pred & (y == 0)) # flagged -> went to ICU/did not go to ICU
+    fn, tn = np.sum(~pred & (y == 1)), np.sum(~pred & (y == 0)) # not flagged -> went to ICU/did not go to ICU
+    sens = tp / (tp + fn) if tp + fn else np.nan # sensitivity (recall) -> true positive rate i.e., flagged + went to ICU
+    spec = tn / (tn + fp) if tn + fp else np.nan # specificity -> true negative rate i.e., not flagged + did not go to ICU
+    ppv = tp / (tp + fp) if tp + fp else np.nan # positive predictive value (precision) -> proportion of correctly flagged patients
+    npv = tn / (tn + fn) if tn + fn else np.nan # negative predictive value -> proportion of correctly not flagged patients
+    f1 = 2 * ppv * sens / (ppv + sens) if ppv + sens else np.nan # harmonic mean of precision and recall where 1 is perfect
     return {"sensitivity": sens, "specificity": spec, "ppv": ppv, "npv": npv, "f1": f1,
-            "flagged_%": 100 * pred.mean()}
+            "flagged_%": 100 * pred.mean()} # % of patients flagged at this threshold
 
+# Safe AUC function
 def safe_auc(y, p):
-    """AUROC or NaN if only one class is present -> may occur in small bootstrap sample
+    """AUROC or NaN if only one class is present
+    May occur in small bootstrap sample
     """
     return roc_auc_score(y, p) if len(np.unique(y)) == 2 else np.nan
 
+# Bootstrap resampling function
 def patient_bootstrap(groups, n_boot, seed = random_state):
-    """Yield row indices for n_boot resamples of patients (all stays of patient together)"""
+    """Yield row indices for n_boot resamples of patients
+    """
 
     rng = np.random.default_rng(seed)
     g = np.asarray(groups)
@@ -164,33 +179,43 @@ def patient_bootstrap(groups, n_boot, seed = random_state):
         drawn = rng.choice(patients, size = len(patients), replace = True)
         yield np.concatenate([rows_of[pt] for pt in drawn])
 
+# Confidence interval function
 def ci(values):
     """95% percentile interval and ignoring NaNs
     """
-    v = np.asarray(values, dtype=float)
+    v = np.asarray(values, dtype = float)
     v = v[~np.isnan(v)]
     return (np.percentile(v, 2.5), np.percentile(v, 97.5)) if len(v) else (np.nan, np.nan)
 
+# Calibration slope function
 def calibration_slope(y, p):
     """Calibration slope:
     1 = well calibrated
     < 1 = predictions too extreme
     > 1 = too cautious
     """
-
+    # regress outcome onto logit(predicted risk) where fitted coefficient becomes slope
     p = np.clip(p, 1e-6, 1 - 1e-6)
     logit = np.log(p / (1 - p)).reshape(-1, 1)
-    return float(LogisticRegression(C=1e6).fit(logit, y).coef_[0, 0])
+    # C = 1e6 -> almost no regularisation so slope does not shrink towards 0
+    return float(LogisticRegression(C = 1e6).fit(logit, y).coef_[0, 0])
 
-# Figures
 
+# Figures functions
+
+# Style function
 def style(ax):
+    # remove top and right spines
+    # add grid
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(alpha = 0.25, linewidth = 0.6)
 
+# Plotting ROC curve function
 def plot_roc(y, preds, aucs, path, title):
     fig, ax = plt.subplots(figsize = (6, 5.5))
     ax.plot([0, 1], [0, 1], color = "#b0af9e", lw = 1, ls = ":", label = "Chance (0.50)")
+
+    # plot for each model with AUROC in legend
     for name, p in preds.items():
         fpr, tpr, _ = roc_curve(y, p)
         is_esi = name == "esi"
@@ -200,16 +225,19 @@ def plot_roc(y, preds, aucs, path, title):
            title = title, xlim = (0, 1), ylim = (0, 1.01))
     ax.legend(loc="lower right", fontsize = 8.5, frameon = False, title = "AUROC", title_fontsize = 8.5)
     style(ax)
-    fig.tight_layout()
-    fig.savefig(path, dpi = 300, bbox_inches = "tight")
+    fig.tight_layout() # formatting
+    fig.savefig(path)
     plt.close(fig)
 
+# Plotting calibration curve function
 def plot_calibration(y, preds, path, title):
     fig, ax = plt.subplots(figsize = (6, 5.5))
     ax.plot([0, 1], [0, 1], color = "#b0af9e", lw = 1, ls = ":", label = "Perfect calibration")
+
+    # plot for each model with observed vs predicted risk
     for name, p in preds.items():
         if name == "esi":
-            continue # ESI is rank, not a probability
+            continue # ESI is rank, not probability
         obs, pred = calibration_curve(y, p, n_bins = 10, strategy = "quantile")
         ax.plot(pred, obs, color = colours[name], lw = 2, marker = "o", ms = 4, label = labels[name])
     ax.set(xlabel = "Predicted risk of ICU admission", ylabel = "Observed proportion admitted to ICU",
@@ -220,13 +248,16 @@ def plot_calibration(y, preds, path, title):
     fig.savefig(path, dpi = 300, bbox_inches = "tight")
     plt.close(fig)
 
+
 # Decision curve
 
+# Net benefit function
 def net_benefit(y, p, thresholds):
+    """Net benefit = true positives/n - false positives/n x odds of the threshold
     """
-    Net benefit = true positives/n - false positives/n x (odds of the threshold)
-    """
-    
+    # p = predicted risk
+    # y = true outcome
+    # thresholds = thresholds being evaluated
     n = len(y)
     out = []
     for t in thresholds:
@@ -235,18 +266,24 @@ def net_benefit(y, p, thresholds):
         out.append(tp / n - fp / n * t / (1 - t))
     return np.array(out)
 
+# Decision curve plotting function
 def plot_decision_curve(y, preds, path, title):
-    """Decision curve: net benefit of each model vs 'treat all' and 'treat none'
+    """Decision curve: net benefit of each model vs 'treat-all' and 'treat-none'
     """
-    
+
+    # thresholds from 0.05 to 0.8 in increments of 0.01
     thr = np.round(np.arange(0.05, 0.81, 0.01), 2)
     prev = y.mean()
+    # treat all -> prevalence minus false positives weighted by threshold odds
+    # treat none -> always zero net benefit
     treat_all = prev - (1 - prev) * thr / (1 - thr)
     table = pd.DataFrame({"threshold": thr, "treat_all": treat_all, "treat_none": 0.0})
 
+    # figure with net benefit for each model and ESI rules
     fig, ax = plt.subplots(figsize = (6.5, 5))
     ax.plot(thr, treat_all, color = "#8a8984", lw = 1.2, label = "Treat all as ICU")
     ax.axhline(0, color = "#b0af9e", lw = 1.2, ls = ":", label = "Treat none")
+     
     for name, p in preds.items():
         if name == "esi":
             continue # ESI is  rank, not probability
@@ -258,6 +295,8 @@ def plot_decision_curve(y, preds, path, title):
     if "esi" in preds:
         rules = {"ESI rule: ICU if ESI 1 or bypassed": -1,
                  "ESI rule: ICU if ESI 1-2 or bypassed": -2,}
+        # flag patients who meet rule -> compute net benefit at all thresholds
+        # plot
         for (rule, cut), ls in zip(rules.items(),["--", "-."]):
             flagged = (preds["esi"] >= cut).astype(float) # 1 = sent to ICU by the rule
             nb = net_benefit(y, flagged, thr)
@@ -268,45 +307,54 @@ def plot_decision_curve(y, preds, path, title):
            title = title, xlim = (0.05, 0.8), ylim = (-0.05, prev + 0.05))
     ax.legend(loc = "upper right", fontsize = 8.5, frameon = False)
     style(ax)
-    fig.tight_layout()
-    fig.savefig(path, dpi = 300, bbox_inches = "tight")
+    fig.tight_layout() # formatting
+    fig.savefig(path)
     plt.close(fig)
     return table
 
+
 # Subgroups
 
+# Race/ethnicity grouping function
 def race_group(race):
-    """Detailed race/ethnicity categories from MIMIC into broader groups"""
+    """Detailed race/ethnicity categories from MIMIC into broader groups
+    """
 
-    r = str(race).upper()
-    if r.startswith("WHITE"):
+
+    race = str(race).upper()
+    if race.startswith("WHITE"):
         return "White"
-    if r.startswith("BLACK"):
+    if race.startswith("BLACK"):
         return "Black"
-    if r.startswith("HISPANIC") or "LATINO" in r:
+    if race.startswith("HISPANIC") or "LATINO" in race:
         return "Hispanic/Latino"
-    if r.startswith("ASIAN"):
+    if race.startswith("ASIAN"):
         return "Asian"
     return "Other/unknown"
 
+# Subgroup table function
 def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
     """Performance of primary model (and ESI) within each patient subgroup
-
     95% CIs come from a patient-level bootstrap WITHIN each subgroup so small
     subgroups get correctly wide intervals. The gain CI is paired: model and ESI
     are scored on the same resamples
-
     """
 
+    # definitions of subgroups
     defs = {
         "Triage": np.where(X["triage_bypassed"] == 1, "Bypassed", "Normally triaged"),
         "Sex": np.where(X["male"] == 1, "Male", "Female"),
         "Age": np.where(eval_cohort["age"].values >= 65, "65+", "18-64"),
         "Race": eval_cohort["race"].map(race_group).values,
     }
+
+    # transferred patients are special case
+    # where they are not treated as subgroup but instead a flag for sensitivity analysis
     if "cc_transfer" in X:
         defs["Transfer"] = np.where(X["cc_transfer"] == 1, "Transferred in", "Not transferred")
 
+    # loop through subgroups and levels
+    # compute bootstrap CIs
     rows = []
     for variable, group_labels in defs.items():
         for level in pd.unique(group_labels):
@@ -336,20 +384,25 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
             rows.append(row)
     return pd.DataFrame(rows)
 
+
 # Sensitivity analysis for direct arrivals
 
+# Sensitivity analysis function
 def sensitivity_direct(train, test, models, cohort):
     """Sensitivity analysis: transferred-in patients removed from training AND evaluation.
-
-    The primary model is refitted (same hyperparameters) on direct arrivals only,
+    The primary model is refitted with same hyperparameters on direct arrivals only,
     then compared with ESI on the same patients, with a paired patient bootstrap.
     """
+
+    # filter training data to contain only direct arrivals
+    # no transfer flags
     keep_tr = train["X"]["cc_transfer"] == 0
     xtr = train["X"][keep_tr].drop(columns = "cc_transfer") # flag is constant once transfers are removed
     ytr = train["y"][keep_tr].values
     gtr = train["groups"][keep_tr]
     model = clone(models[primary]) # same settings, unfitted
 
+    # filter for final run
     if mode == "final":
         keep_te = test["X"]["cc_transfer"] == 0
         x = test["X"][keep_te].drop(columns = "cc_transfer")
@@ -360,14 +413,17 @@ def sensitivity_direct(train, test, models, cohort):
         x, y, g = xtr, ytr, gtr.values
         p = out_of_fold(model, xtr, ytr, gtr)
 
+    # ESI scores for those same patients
     esi = esi_score(cohort, x.index)
     boot_model, boot_esi = [], []
+    # paired bootstrap resamples for 95% CIs of AUROC and difference vs ESI
     for idx in patient_bootstrap(g, n_boot):
         boot_model.append(safe_auc(y[idx], p[idx]))
         boot_esi.append(safe_auc(y[idx], esi[idx]))
     boot_model, boot_esi = np.array(boot_model), np.array(boot_esi)
     diff = boot_model - boot_esi
 
+    # point estimates
     auc_model, auc_esi = safe_auc(y, p), safe_auc(y, esi)
     return pd.DataFrame([{
         "analysis": "direct arrivals only (transfers excluded)",
@@ -380,21 +436,22 @@ def sensitivity_direct(train, test, models, cohort):
 # Run
 
 def main():
+    # warnings
     warnings.filterwarnings("ignore")
     assert mode in ("dev", "final"), 'mode must be "dev" or "final"'
     train, test, cohort, models, fs = load()
     print(f"Feature set {fs}, {search_type} search, models: {list(models)}")
 
-    # OOF training predictions: used to choose thresholds (both modes)
-    # and as the evaluation data in dev mode
-
+    # Training data for model predictions and threshold selection
     Xtr, ytr, gtr = train["X"], train["y"].values, train["groups"]
     print("Computing out-of-fold training predictions ...")
     oof = {name: out_of_fold(m, Xtr, ytr, gtr) for name, m in models.items()}
     thresholds = {name: threshold_for_recall(ytr, p, target_recall) for name, p in oof.items()}
 
+
     # Evaluation data
 
+    # for final run
     if mode == "final":
         print("\n*** Final mode: evaluate the held-out testing set. Run only once. ***\n")
         X, y, groups = test["X"], test["y"].values, test["groups"].values
@@ -406,29 +463,36 @@ def main():
     preds["esi"] = esi_score(cohort, X.index)
     eval_cohort = cohort.loc[X.index]
 
+
     # Point estimates
 
+    # computing metrics for each model and ESI
     rows = []
     for name, p in preds.items():
         row = {"model": labels[name], "auroc": safe_auc(y, p), "auprc": average_precision_score(y, p)}
+        # excludes ESI from Brier score, calibration slope, classification metrics as it is a rank, not probability
         if name != "esi":
             row.update({"brier": brier_score_loss(y, p), "calibration_slope": calibration_slope(y, p),
                         "threshold": thresholds[name], **classification_metrics(y, p, thresholds[name])})
         rows.append(row)
     metrics = pd.DataFrame(rows).set_index("model")
 
+
     # Bootstrap CIs (same patient resamples for every model -> paired comparisons)
     
+    # Bootstrap resamples for 95% CIs of AUROC and differences vs ESI and primary model
     print(f"Bootstrapping {n_boot} patient resamples ...")
     boot = {name: [] for name in preds}
     for idx in patient_bootstrap(groups, n_boot):
         for name, p in preds.items():
             boot[name].append(safe_auc(y[idx], p[idx]))
+    # convert to arrays for CI calculation
     boot = {k: np.array(v) for k, v in boot.items()}
     for name in preds:
         lo, hi = ci(boot[name])
         metrics.loc[labels[name], ["auroc_ci_low", "auroc_ci_high"]] = [lo, hi]
 
+    # pair comparisons of AUROC differences against ESI and primary model
     comparisons = []
     for ref in ("esi", primary):
         for name in models:
@@ -436,35 +500,39 @@ def main():
                 continue
             diff = boot[name] - boot[ref]
             lo, hi = ci(diff)
+            # paired two-sided p-value: proportion of resamples where difference is <= 0 or >= 0
+            # use whichever is smaller, multiplied by 2
             comparisons.append({"model": labels[name], "compared_with": labels[ref],
                                 "auroc_difference": safe_auc(y, preds[name]) - safe_auc(y, preds[ref]),
                                 "ci_low": lo, "ci_high": hi,
                                 "p_two_sided": min(1.0, 2 * min(np.mean(diff <= 0), np.mean(diff >= 0)))})
     comparisons = pd.DataFrame(comparisons)
 
+
     # Subgroups (primary model)
-    
     print("Bootstrapping subgroups...")
     subgroups = subgroup_table(eval_cohort, X, y, preds[primary], preds["esi"], thresholds[primary], groups) \
         if primary in preds else pd.DataFrame()
 
+
     # Sensitivity analysis: direct arrivals only
-    
     print("Sensitivity analysis: refitting without transferred patients ...")
     sensitivity = sensitivity_direct(train, test, models, cohort)
 
-    # Save
 
+    # Save
     results_dir.mkdir(parents = True, exist_ok = True)
     tag = mode
 
+    # save results to CSV files
     metrics.round(3).to_csv(results_dir / f"eval_{tag}_metrics.csv")
     comparisons.round(4).to_csv(results_dir / f"eval_{tag}_comparisons.csv", index = False)
     subgroups.round(3).to_csv(results_dir / f"eval_{tag}_subgroups.csv", index = False)
     sensitivity.round(3).to_csv(results_dir / f"eval_{tag}_sensitivity.csv", index = False)
     
     pd.Series(thresholds, name = "threshold").round(4).to_csv(results_dir / f"eval_{tag}_thresholds.csv")
-   
+
+    # figures
     where = "test set" if mode == "final" else "out-of-fold, training set"
     plot_roc(y, preds, metrics["auroc"].rename(index = {v: k for k, v in labels.items()}).to_dict(),
              results_dir / f"fig_{tag}_roc.png", f"ROC curves ({where})")
@@ -472,14 +540,14 @@ def main():
     pd.to_pickle({"y": y, "groups": groups, "index": X.index, "preds": preds, "thresholds": thresholds},
                  processed / f"predictions_{tag}.pkl")
 
+
     # Decision curve
-    
     decision = plot_decision_curve(y, preds, results_dir / f"fig_{tag}_decision_curve.png",
                                    f"Decision curve ({where})")
     decision.round(4).to_csv(results_dir / f"eval_{tag}_decision_curve.csv", index=False)
 
-    # Print summary
 
+    # Print summary
     pd.set_option("display.width", 200)
    
     show = ["auroc", "auroc_ci_low", "auroc_ci_high", "auprc", "brier", "calibration_slope",
