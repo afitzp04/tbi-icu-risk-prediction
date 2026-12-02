@@ -1,16 +1,17 @@
-"""Pre-processing: prepare cohort for model training
+"""
+Pre-processing: prepare cohort for model training
 
 Inputs:  data/interim/cohort.pkl     (saved at end of notebooks/exploration.ipynb)
-Outputs: data/processed/train.pkl    (features, outcome, patients IDs for training)
-         data/processed/test.pkl     (same as above but for test set)
+Outputs: data/processed/train.pkl    (features, outcome, patients IDs for training set)
+         data/processed/test.pkl     (same as above for test set)
 
 Design notes:
 - only information available at ED triage is used as feature
-- steps that learn from data (eg filling missing values or scaling) not applied here
-- they are defined in make_preprocessor() and fitted later on training data only
-- prevents leakage
-- train/test split by patient so no patient duplication across the two sets
+- steps that learn from data (e.g., filling missing values or scaling) not applied here
+- they are defined in make_preprocessor() and fitted later on training data only to prevent leakage
+- train/test split is by patient to prevent duplication across sets
 """
+
 
 # Imports
 
@@ -24,97 +25,106 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+
 # Settings
 
-# locations of script and root
+# script and root locations
 root = Path(__file__).resolve().parents[1] # project root folder
 cohort_path = root / "data" / "interim" / "cohort.pkl"
 out_dir = root / "data" / "processed"
 
-# column predicted by model where 1 = yes, 0 = no
+# target column predicted by model where 1 = ICU admission within window, 0 = no ICU admission within window
 outcome = "icu_24h"
+
 
 # Secondary feature sets
 
-# A = baseline (vitals, age, sex...), B = A + chief complaint flags, C = B + derived vitals
+# A = baseline (vitals, age, sex...)
+# B = A + chief complaint flags
+# C = B + derived vital sign features
 feature_set = ("B")
 
-# Ablation i.e., removing information
-# drop_esi = True -> removes ESI acuity columns: how much does model add beyond ESI
+# Ablation i.e., removing information to measure its contribution to model performance
+# drop_esi = True -> removes ESI acuity columns
+# how well does model perform without ESI i.e., beyond nurse's score at triage
 drop_esi = False
 
-# chief complaint flags = 1 when free-text complaint matches pattern, otherwise = 0
-# groups chosen for clinical reasons and checked only on training set
+# chief complaint flags = 1 when free-text complaint matches pattern below, otherwise = 0
 # patterns:
-    # \b = word boundary eg "ich" for intracranial hemorrhage will not match "which"
+    # \b = word boundary e.g., "ich" for "intracranial hemorrhage" will not match "which"
     # | = "or" -> matches listed terms
-    # partial words will match longer words containing it eg confus means confused, confusion
+    # partial words match longer words that contain it e.g., confus means confused, confusion
 
 chief_complaint_flags = {
-    "cc_ich":            r"\bich\b|head bleed|intracerebral|intraparenchymal",  # brain tissue bleed
-    "cc_sdh_sah":        r"\bsdh\b|\bsah\b|subdural|subarachnoid",              # bleed around brain
-    "cc_transfer":       r"transfer",                                           # from another hospital
-    "cc_impact":         r"\bmvc\b|\bmva\b|ped struck|pedestrian|\bmca\b|motorcycle|bicycl|\bbike", # high energy accident like road crash
+    "cc_ich":            r"\bich\b|head bleed|intracerebral|intraparenchymal",                      # brain tissue bleed
+    "cc_sdh_sah":        r"\bsdh\b|\bsah\b|subdural|subarachnoid",                                  # bleed around brain
+    "cc_transfer":       r"transfer",                                                               # from another hospital
+    "cc_impact":         r"\bmvc\b|\bmva\b|ped struck|pedestrian|\bmca\b|motorcycle|bicycl|\bbike", # high energy accident e.g., road crash
     "cc_altered_mental": r"altered mental|\bams\b|unresponsive|seizure|confus|letharg",
     "cc_fall":           r"fall",
 }
 
-random_state = 42 # fixed seed for identical splits every run
+# fixed seed for reproducibility
+random_state = 42
 
-# continuous triage measurements: missing values will be filled and scaled
+# continuous features: missing values filled, scaled, standardiseed later by make_preprocessor()
 numeric = ["age", "temperature", "heartrate", "resprate", "o2sat", "sbp", "dbp", "pain_score"]
 
-# columns describing what occurs after triage -> never used as features!
+# columns describe what occurs after triage -> NEVER used as features
 leakage = ["hadm_id", "outtime", "disposition", "icu_intime", "hours_to_icu",
            "icu_any", "icu_24h", "first_vitals_mins"]
 
+
 # Features
+
+# Feature building function
 
 def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
     """Create feature matrix X from triage variables
-    
     Encoding categories as 0/1 does not learn from data,
     so can be completed before train/test split
     """
 
-    # matches cohort row order
+    # match cohort row order
     X = pd.DataFrame(index = cohort.index)
 
-    # continuous measurements (still contain missing values)
+    # continuous features (still with missing values)
     X[numeric] = cohort[numeric]
 
     # binary flags
     X["male"] = (cohort["gender"] == "M").astype(int)
-    X["triage_bypassed"] = cohort["triage_bypassed"].astype(int)   # whole triage form blank
-    X["pain_unable"] = cohort["pain_unable"].astype(int)           # pain could not be assessed
+    X["triage_bypassed"] = cohort["triage_bypassed"].astype(int)   # whole triage form is blank
+    X["pain_unable"] = cohort["pain_unable"].astype(int)           # pain not assessed
     
-    # ESI acuity as categories and Missing acuity is assumed to be informative
-    # ie, linked to bypassed triage so it is its own category and becomes missingness indicator
-    # ESI 3-5 are combined because ESI 4-5 are too rare to estimate separately
+    # whereESI acuity is categorised 1-5 and missing acuity is assumed to be informative
+    # combine ESI 3-5 due to rarity of ESI 4-5
     esi = cohort["acuity"].map({1: "1", 2: "2", 3: "3plus", 4: "3plus", 5: "3plus"}).fillna("missing")
-    # get_dummies -> turns categories into own 0/1 columns
+    # get_dummies -> turn categories into their own 0/1 columns
     X = X.join(pd.get_dummies(esi, prefix = "esi", dtype = int))
     
-    # arrival mode as categories eg ambulance, helicopter, walk in
+    # categorise arrival mode e.g., ambulance, helicopter, walk in
     # missing treated as "unknown"
     arrival = (cohort["arrival_transport"].fillna("UNKNOWN")
                 .str.lower().str.replace(" ", "_"))
     X = X.join(pd.get_dummies(arrival, prefix="arrival", dtype = int))
 
+
     # Feature set definitions
-    # Feature set B - chief complaints
+
+    # Feature set B -> chief complaints
 
     if feature_set in ("B", "C"):
         complaint = cohort["chiefcomplaint"].fillna("").str.lower()
         for name, pattern in chief_complaint_flags.items():
             X[name] = complaint.str.contains(pattern, regex = True).astype(int)
 
-    # Feature set C - vitals
+    # Feature set C -> vitals
 
-    # standard clinical thresholds for vital signs
-    # missing vital gives zero in yes/no flags, but fully missing vitals are already accounted for by "triage_bypassed"
+    # standard clinical thresholds chosen for vitals
+    # missing vital gives zero in Yes/No flag
+    # but fully missing vitals are already accounted for by "triage_bypassed"
     # shock_index remains missing when either value is missing
-    # and later filled with training median like other continuous columns
+    # but later filled with training median like other continuous columns
     if feature_set == "C":
         X["shock_index"] = cohort["heartrate"] / cohort["sbp"]          # > 0.9 -> shock
         X["hypoxia"] = (cohort["o2sat"] < 94).astype(int)               # low oxygen saturation
@@ -125,14 +135,16 @@ def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
     
     return X
 
+
 # Train/test split by patient
+
+# Split function
 
 def split_by_patient(X, y, groups, test_folds=3, n_folds=10):
     """Return True/False mask marking test set (about 30% of stays)
- 
-    StratifiedGroupKFold divides patients into 10 folds but keeps ICU
-    rate similar in each fold; 3 folds become the test set. All stays of a
-    patient fall in the same fold, so no patient is in both sets
+    StratifiedGroupKFold divides patients into 10 folds
+    but keeps ICU rate similar in each fold - 3 folds become the test set
+    All stays of a patient fall in same fold, so no patient is in both sets
     """
 
     sgkf = StratifiedGroupKFold(n_splits = n_folds, shuffle = True, random_state = random_state)
@@ -143,11 +155,13 @@ def split_by_patient(X, y, groups, test_folds=3, n_folds=10):
         k = k + 1
     return fold < test_folds
 
+
 # Continuous columns for pre-processor
+
+# Continuous columns function
 
 def numeric_columns(X):
     """Return continuous columns present in X
-
     shock_index will only exist for feature set C. Columns chosen
     from X so that the pre-processor always matches feature set
     saved, regardless of what feature_set is set to in script
@@ -159,15 +173,15 @@ def numeric_columns(X):
             cols.append(c)
     return cols
 
-# Pre-processor (fitted later on training data only)
+# Pre-processor function
 def make_preprocessor() -> ColumnTransformer:
     """Fill missing numeric values with training median and standardise
- 
     Standardising rescales column to mean 0 and standard deviation 1,
-    so features measured in varying units can be compared.
-    Binary and category columns pass through unchanged. Used inside model
-    pipelines in models.py, so it is re-fitted within every cross-validation fold
-    but never sees data it is evaluated on.
+    so features measured in varying units can be compared
+
+    Binary and category columns pass through unchanged
+    Used inside model pipelines in models.py, so it is re-fitted within
+    every cross-validation fold but never sees data it is evaluated on
     """
 
     numeric_steps = Pipeline([
@@ -180,18 +194,18 @@ def make_preprocessor() -> ColumnTransformer:
     return ColumnTransformer(
         [("numeric", numeric_steps, numeric_columns)],
         remainder = "passthrough",              # keep flags and categories as is
-        verbose_feature_names_out = False,      # keep names without numeric__ prefix
+        verbose_feature_names_out = False,      # keep names without "numeric__" prefix
     )
 
 # Run
 
 def main():
-    # reset_index to give clean row numbers 0, 1, 2...
-    # eval.py will use them to match row back to cohort
+    # reset_index gives clean row numbers 0, 1, 2...
+    # eval.py matches row numbers back to cohort
     cohort = pd.read_pickle(cohort_path).reset_index(drop=True)
     assert cohort["stay_id"].is_unique, "duplicate ED stays in cohort"
 
-    # fs_tag to record which feature set is being used for saving separately
+    # fs_tag records which feature set is used to save separately
     X = build_features(cohort)
     fs_tag = feature_set
     if drop_esi:
@@ -202,31 +216,31 @@ def main():
         X = X.drop(columns = esi_cols)
         fs_tag = feature_set + "_noesi"
     y = cohort[outcome].astype(int)
-    groups = cohort["subject_id"] # ID keeps patient stays together
+    groups = cohort["subject_id"]
  
-    # safety check: stop when post-triage information is in features
+    # check -> stop when post-triage information found in features
     leaked = []
     for c in leakage:
         if c in X.columns:
             leaked.append(c)
-    assert len(leaked) == 0, "leakage columns in features: " + str(leaked)
+    assert len(leaked) == 0, "Leakage columns in features: " + str(leaked)
 
-    # save them as dictionaries with features, outcomes, IDs, tags
+    # save as dictionaries with features, outcomes, IDs, tags
     is_test = split_by_patient(X, y, groups)
     train = {"X": X[~is_test], "y": y[~is_test], "groups": groups[~is_test], "feature_set": fs_tag}
     test = {"X": X[is_test], "y": y[is_test], "groups": groups[is_test], "feature_set": fs_tag}
     
-    # checks: no patient in both sets
+    # check -> no patient in both sets
     overlap = set(train["groups"]) & set(test["groups"])
     assert not overlap, f"{len(overlap)} patients appear in both sets"
 
-    # save both sets and create folder if non existing
+    # save both sets
+    # create folder if non existing yet
     out_dir.mkdir(parents=True, exist_ok=True)
     pd.to_pickle(train, out_dir / "train.pkl")
     pd.to_pickle(test, out_dir / "test.pkl")
 
     # summary with feature list, size, ICU rate, bypassed triage rate
-    # when balanced, the train and test rates should be similar!
     print("Features (" + str(X.shape[1]) + "):", list(X.columns))
     print()
     for name, part in [("train", train), ("test", test)]:
@@ -236,8 +250,7 @@ def main():
     print("\nPatients in both sets:", len(overlap))
     print("Saved to", out_dir)
 
-    # for secondary feature sets: number of training stays for each flag and ICU rate
-    # training data only
+    # in secondary feature sets -> number of training stays for each flag and ICU rate
     if feature_set in ("B", "C"):
         Xtr, ytr = train["X"], train["y"]
         flags = list(chief_complaint_flags)

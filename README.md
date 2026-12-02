@@ -3,7 +3,7 @@
 
  This project uses ML models to predict ICU admission within 24 hours for adults with a TBI from emergency department data. Their outcome is predicted using only information available at the time of triage and built from MIMIC-IV-ED 2.2 and linked to MIMIC-IV 3.1 databases using unique and anonymous patient identifiers.
  
- Five models are compared with the nurse-assigned Emergency Severity Index (ESI): logistic regression, random forest, XGBoost, LightGBM, MLP. They are evaluated using a number of techniques for a full scope. These include patient-level splits, paired bootstrap confidence intervals, calibration, decision curve analysis, subgroup analysis and sensitivity analysis. Explainability uses SHAP and an explanatory logistic regression.
+ Five models are compared with the nurse-assigned Emergency Severity Index (ESI): logistic regression, random forest, XGBoost, LightGBM, and MLP. They are evaluated using techniques for a full scope. These include paired bootstrap confidence intervals, calibration, decision curve analysis, and sensitivity analysis.
 
 ## Summarised sequence of steps
 
@@ -111,8 +111,8 @@ Place `.csv.gz` files as below as the code uses these folder names as pathways:
 
 ## Running setup
 
-### 1. Exploration (first pass):
-- Restart and run cells of the `exploration.ipynb` notebook up to and including `"Summarise and save explorations:"`
+### 1. Exploration (first pass)
+- Restart and run cells of the `exploration.ipynb` notebook up to `"Summarise and save explorations:"`
 - Builds cohort (2606 stays) and saves `data/interim/cohort.pkl` and `results/attrition.csv`
 
 
@@ -133,18 +133,18 @@ python src/preprocessing.py
 ```bash
 python src/models.py
 ```
-- Tunes five models (slowest step)
+- Tunes five models (slowest step to run)
 
 
 ### 5. Evaluation (dev)
 ```bash
 python src/eval.py # mode = "dev"
 ```
-- Runs in dev mode (`mode = "dev"`) to evaluate out of fold predictions on training set only
-- Compares all five models with ESI baseline
+- Runs in development mode (`mode = "dev"`) to evaluate out of fold predictions on training set only
+- Compares all five models with ESI baseline given to patients by nurses
 - Reports on AUROC and AUPRC with 95% CIs
-- Saves `results/eval_<mode>_*.csv` and `results/fig_<mode>_roc.png`, `_calibration.png`, `_decision_curve.png`
-- Anything with patient-level data is saved to uncommitted data/processed
+- Saves `results/eval_<mode>_*.csv` and figures `results/fig_<mode>_roc.png`, `_calibration.png`, `_decision_curve.png`
+- Anything with patient-level data is saved to uncommitted folder data/processed
 
 
 ### 6. Explainability
@@ -166,7 +166,7 @@ python src/eval.py # mode = "final"
 
 ## Settings
 
-Each script has settings block at the top that can be changed for rerunning script accordingly
+Each file has settings block at the top that can be changed for rerunning the script accordingly
 
 | Script | Setting | Values | Effect |
 | --- | --- | --- | --- |
@@ -175,7 +175,7 @@ Each script has settings block at the top that can be changed for rerunning scri
 | preprocessing.py | `feature_set` | `"A"`, `"B"` (default), `"C"` | A = triage variables, B = A + chief complaint flags, C = B + derived vital sign features|
 | preprocessing.py | `drop_esi` | `False` (default) / `True` | Ablation -> remove the ESI columns (saved under feature set `B_noesi`)|
 | models.py | `search_type` | `"random"` (default) / `"grid"` | Randomised search (40 settings per model) / small grids |
-| eval.py | `mode` | `"dev"` (default) / `"final"` | Dev: out-of-fold training predictions with test set untouched / Final: held-out test set |
+| eval.py | `mode` | `"dev"` (default) / `"final"` | Development -> out of fold training set only / Final -> held out test set |
 | eval.py | `target_recall` | `0.80` | Sensitivity to choose decision thresholds |
 | eval.py, explainability.py | `search_type` | must match models.py | Which saved models to load |
 
@@ -193,20 +193,20 @@ Listed in docstrings at beginning of each script:
 | explainability.py | `shap_lr_importance.csv`, `shap_comparison.csv`, `explanatory_odds_ratios.csv`, `fig_shap_lr_bar.png`, `fig_shap_lr_summary.png`, `fig_odds_ratios.png` |
 
 ... where `<mode>` is either `"dev"` or `"final"`
-- Fitted models go to `data/models/` and patient-level predictions to `data/processed` to adhere to data usage agreements and avoid committing
+- Fitted models go to `data/models/` and patient-level predictions go to `data/processed` to stick to data usage agreements and avoid committing to repository
 
 ## Reproducibility
 
 - Fixed seed (`random_state = 42`) is used for the split, every cross-validation splitter, model, randomised search and bootstrap, so rerunning gives identical results
-- Built-in checks will stop script when a patient's stay is duplicated, or a post-triage column reaches features, or a patient appears in both training and testing sets, or the split does not match the cohort already established
+- Built-in checks will stop script when a patient's stay is duplicated, or a post-triage column reaches features, or a patient appears in both training and testing sets, or the split does not match the cohort already established and will print error
 
 ## Running without MIMIC database access
 
-MIMIC data cannot be shared, so without PhysioNet access, the pipeline cannot be run on "real" data. The saved aggregate results and figures in `results/` show the outputs. ///////// synthetic or demo data ?
+MIMIC data cannot be shared, so without PhysioNet access the pipeline cannot be run on "real" data. The saved results and figures in `results/` show the outputs wihtout identifying patient information. ///////// synthetic or demo data ?
 
 ## Data usage
 
 PhysioNet data usage agreement does not allow sharing MIMIC data with third parties. Therefore:
 - Everything in `data/` (raw files, cohort, splits, models, patient-level predictions) is excluded using `.gitignore`
-- Notebooks outputs are stripped before committing using `nbstripout`
+- Notebooks outputs, including head(), are stripped before committing using `nbstripout`
 - Aggregate results are committed and subgroup cells with fewer than 10 stays are suppressed

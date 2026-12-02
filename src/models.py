@@ -1,4 +1,5 @@
-"""Model development: train and tune classifier on training set
+"""
+Model development: train and tune classifier on training set
 
 Inputs:  data/processed/train.pkl                                   created by src/preprocessing.py
 Outputs: data/models/<model>_<feature_set>_<search_type>.joblib    fitted models, used in src/eval.py
