@@ -1,9 +1,9 @@
 """
 Pre-processing: prepare cohort for model training
 
-Inputs:  data/interim/cohort.pkl     (saved at end of notebooks/exploration.ipynb)
-Outputs: data/processed/train.pkl    (features, outcome, patients IDs for training set)
-         data/processed/test.pkl     (same as above for test set)
+Inputs:  data/interim/cohort.pkl     saved at end of notebooks/exploration.ipynb
+Outputs: data/processed/train.pkl    features, outcome, patients IDs for training set
+         data/processed/test.pkl     same as above for test set
 
 Design notes:
 - only information available at ED triage is used as feature

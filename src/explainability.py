@@ -272,7 +272,7 @@ def plot_summary(shap_values, X_raw, importance, path, seed=42):
         ax.scatter(s[~known], i + jitter[~known], s = 6, color = "#c3c2b7", alpha = 0.7, linewidths = 0)
         ax.scatter(s[known], i + jitter[known], s = 6, c = colour_val[known], cmap = cmap, vmin = 0, vmax = 1,
                    alpha = 0.8, linewidths = 0)
-    
+
     ax.axvline(0, color = "#8a8984", lw =  0.8)
     ax.set_yticks(range(len(feats)), [label(f) for f in feats], fontsize = 9)
     ax.set_xlabel("SHAP value (impact on log-odds of ICU admission)  <- lowers risk | raises risk ->")
@@ -282,10 +282,10 @@ def plot_summary(shap_values, X_raw, importance, path, seed=42):
     cbar = fig.colorbar(sm, ax = ax, fraction = 0.03, pad = 0.02, ticks = [0, 1])
     cbar.ax.set_yticklabels(["Low", "High"], fontsize = 8)
     cbar.set_label("Feature value (grey = missing, imputed)", fontsize = 8)
-    
+
     fig.tight_layout()
     fig.savefig(path, dpi = 300, bbox_inches = "tight")
-    
+
     plt.close(fig)
 
 
