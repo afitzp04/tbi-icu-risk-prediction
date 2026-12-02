@@ -226,3 +226,4 @@ notebooks/*.html
 
 # Ignore pycache
 src/__pycache__/
+*.pyc
