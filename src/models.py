@@ -1,22 +1,22 @@
 """
-Model development: train and tune classifier on training set
+Model development: train and tune classifiers on training set
 
 Inputs:  data/processed/train.pkl                                   created by src/preprocessing.py
-Outputs: data/models/<model>_<feature_set>_<search_type>.joblib    fitted models, used in src/eval.py
+Outputs: data/models/<model>_<feature_set>_<search_type>.joblib     fitted models, used in src/eval.py
          results/cv_results_<feature_set>_<search_type>.csv         cross validation performance
         
 Run from project root folder
 
 Design notes:
-- testing set not involved, only in eval.py for final evaluation
-- each model is a pipeline: of preprocessor -> classifier
-    - pipeline re-fitted for every CV fold so imputation medians and scaling are learned from training folds only
-    - prevents leakage
-- folds grouped by patient so one patient's visits never in both training and validation fold
+- testing set still uninvolved
+- each model is pipeline i.e., preprocessor -> classifier
+- pipeline is re-fitted for every CV fold so imputation medians and scaling are learned from training folds only
+- folds grouped by patient so one patient's visits never in both folds
 - class weighting deals with the mild class imbalance of 44% ICU
-    - SMOTE not required due to mildness!
+- therefore SMOTE not required due to its mildness!
 -  Hyperparameters chosen by grid or randomised search to maximise AUROC
 """
+
 
 # Imports
 
@@ -35,6 +35,7 @@ from scipy.stats import loguniform, randint
 
 from preprocessing import random_state, make_preprocessor
 
+
 # Paths
 
 root = Path(__file__).resolve().parents[1]
@@ -44,29 +45,30 @@ results_dir = root / "results"
 
 n_folds = 5
 
+
 # Hyperparameter search
 
 # "grid" tries combinations in small grids
 # "random" samples n_iter combinations from wider randomised search
 search_type = "random"
-n_iter = 40 # random search
+n_iter = 40
+
 
 # Scores
 
-# sklearn returns negative Brier (higher -> better) but flipped back later in tune()
+# sklearn returns negative Brier (higher -> better) but will be flipped later in tune() later
 scoring = {"auroc": "roc_auc", 
            "recall": "recall",
            "precision": "precision",
            "f1": "f1",
            "brier": "neg_brier_score"}
 
-# Candidate models
 
+# Candidate models function
 def candidate_models():
     """Returns {name: (classifier, parameter grid)}
-    
     Gridkeys start with model__ so classifier becomes step called "model" in pipeline
-    Grids are small to avoid fitting noise
+    Grids are small to avoid fitting to noise
     """
 
     models = {
@@ -76,7 +78,7 @@ def candidate_models():
             {"model__C": [0.01, 0.1, 1, 10]},
         ),
         
-        # RF: averages multiple decision trees to capture non-linear effects
+        # RF = averages multiple decision trees to capture non-linear effects
         # and interactions between features
         "random_forest": (
             RandomForestClassifier(n_estimators = 300, class_weight = "balanced",
@@ -85,11 +87,9 @@ def candidate_models():
              "model__min_samples_leaf": [5, 20]},
         ),
     }
-    # XGBoost
 
-    # gradient boosting to build trees one after another that correct previous one
+    # XGBoost = gradient boosting to build trees one after another that correct previous one
     # class weighting (scale_pos_weight) not used in this mild imbalance scenario
-    # skipped when not installed
     try:
         from xgboost import XGBClassifier
         models["xgboost"] = (
@@ -99,11 +99,10 @@ def candidate_models():
             "model__learning_rate": [0.03, 0.1]},
         )
     except Exception:
+        # skip if not installed
         print("xgboost not installed: skipped (pip install xgboost)")
 
-    # LightGBM
-
-    # also gradient boosting lib
+    # LightGBM = also gradient boosting lib
     # should be faster than XGBoost
     try:
         from lightgbm import LGBMClassifier
@@ -115,15 +114,13 @@ def candidate_models():
              "model__learning_rate": [0.03, 0.1]},
         )
     except Exception:
-        # Skip if not installed
+        # skip if not installed
         print("lightgbm not installed: skipped (pip install lightgbm)")
 
-    # Neural network
-
-    # NN (multilayer perceptron): connected unit layers learn non linear patterns
+    # Neural network = connected unit layers learn non linear patterns
     # small to match small dataset of approx 1800 stays
     # early_stopping holds training data back and stops when improvement stops
-    # MLPClassifier has no class_weight option which is acceptable with this imbalance
+    # MLPClassifier has no class_weight option which is acceptable in this mild imbalance
     models["mlp"] = (
         MLPClassifier(max_iter = 1000, early_stopping = True, random_state = random_state),
         {"model__hidden_layer_sizes":[(16,), (32,), (32, 16)], # one/two hidden layers
@@ -131,16 +128,15 @@ def candidate_models():
     
     )
 
-
     return models
 
-# Random distribution
 
+# Random distribution function
 def random_distributions():
     """Wider hyperparameter ranges, sampled at random n_iter times per model
-
-    loguniform(a, b) samples evenly on log scale (good for values spanning
-    several orders of magnitude). randint(a, b) samples whole numbers a to b-1.
+    loguniform(a, b) samples evenly on log scale as it is good for values spanning
+    several orders of magnitude
+    randint(a, b) samples whole numbers a to b-1
     """
     return {
         "logistic_regression": {
@@ -175,11 +171,10 @@ def random_distributions():
         },
     }
 
-# Tuning
 
+# Tuning function
 def tune(name, classifier, grid, X, y, groups):
     """Tune model with patient grouped CV
-    
     Returns best pipeline refitted on full training set
     and summary of CV scores
     """
@@ -195,7 +190,7 @@ def tune(name, classifier, grid, X, y, groups):
     else:
         search = GridSearchCV(pipe, grid, scoring = scoring, refit = "auroc", cv = cv, n_jobs = -1)
 
-    # groups is passed so patient stays not split across folds
+    # groups passes -> patient remains on same fold
     search.fit(X, y, groups = groups)
 
     # mean and sd of scores for best setting, averaged over five folds
@@ -212,16 +207,17 @@ def tune(name, classifier, grid, X, y, groups):
         row[metric + "_sd"] = round(sd, 3)
     return search.best_estimator_, row
 
+
 # Run
 
 def main():
-    # sklearn warnings eg convergence hidden to keep reliable output
+    # sklearn warnings e.g., convergence hidden to keep reliable output
     warnings.filterwarnings("ignore", category = UserWarning)
 
     train = pd.read_pickle(train_path)
     X, y, groups = train["X"], train["y"], train["groups"]
 
-    fs = train.get("feature_set", "A") # feature set built by preprocessing.py
+    fs = train.get("feature_set", "A") # from preproccesing.py, defaults to A
     print("Feature set", fs, ":", X.shape[1], "features")
     
     print("Training set:", len(y), "stays", groups.nunique(), "patients, ICU rate", round(y.mean() * 100, 1), "%")
@@ -229,7 +225,8 @@ def main():
     model_dir.mkdir(parents = True, exist_ok = True)
     results_dir.mkdir(parents = True, exist_ok = True)
 
-    # tune models and save best version with scores
+    # tune models
+    # save best version with scoring summary
     rows = []
     for name, (classifier, grid) in candidate_models().items():
         print("Tuning", name, "...")
@@ -241,7 +238,8 @@ def main():
               "|   recall", row["recall"], "|  F1", row["f1"], "|   Brier", row["brier"])
         print()
 
-    # one results file per feature set and search type -> earlier runs not overwritten
+    # create results file per feature set and search type
+    # does not overwrite runs with different settings
     summary = pd.DataFrame(rows)
     summary.insert(0, "feature_set", fs)
     out_csv = results_dir / ("cv_results_" + fs + "_" + search_type + ".csv")
