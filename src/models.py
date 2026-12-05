@@ -12,7 +12,7 @@ Design notes:
 - each model is pipeline i.e., preprocessor -> classifier
 - pipeline is re-fitted for every CV fold so imputation medians and scaling are learned from training folds only
 - folds grouped by patient so patient's visits are never in both training and validation fold
-- class weighting deals with the mild class imbalance of 44% ICU
+- class weighting deals with the mild class imbalance of 46% ICU
 - therefore SMOTE (synthetic oversampling) is not required due to its mildness
 - hyperparameters chosen by grid or randomised search to maximise AUROC
 """
@@ -70,7 +70,7 @@ scoring = {"auroc": "roc_auc",
 # Candidate models function
 def candidate_models():
     """Returns {name: (classifier, parameter grid)}
-    Gridkeys start with model__ because classifier is pipeline step called "model"
+    Grid keys start with model__ because classifier is pipeline step called "model"
     Grids are small to avoid fitting to noise
     """
 
@@ -121,7 +121,7 @@ def candidate_models():
         print("lightgbm not installed: skipped (pip install lightgbm)")
 
     # Neural network = layers of connected units that learn non-linear patterns
-    # small to match small dataset of approx 1800 stays
+    # small to match small dataset of approx 2000 stays
     # early_stopping holds back 10% of training data and stops when score stops improving
     # MLPClassifier has no class_weight option which is acceptable in this mild imbalance
     models["mlp"] = (
@@ -193,7 +193,7 @@ def tune(name, classifier, grid, X, y, groups):
     else:
         search = GridSearchCV(pipe, grid, scoring = scoring, refit = "auroc", cv = cv, n_jobs = -1)
 
-    # groups passed so all patient's stays remains in same fold
+    # groups passed so all patient's stays remain in same fold
     search.fit(X, y, groups = groups)
 
     # mean and sd of scores for best setting, averaged over five folds
@@ -222,7 +222,7 @@ def main():
     train = pd.read_pickle(train_path)
     X, y, groups = train["X"], train["y"], train["groups"]
 
-    fs = train.get("feature_set", "A") # from preproccessing.py, defaults to A
+    fs = train.get("feature_set", "A") # from preprocessing.py, defaults to A
     print("Feature set", fs, ":", X.shape[1], "features")
     
     print("Training set:", len(y), "stays", groups.nunique(), "patients, ICU rate", round(y.mean() * 100, 1), "%")
@@ -250,7 +250,7 @@ def main():
     out_csv = results_dir / ("cv_results_" + fs + "_" + search_type + ".csv")
     summary.to_csv(out_csv, index = False)
 
-    print("Cross-Validation summary (training set only and ESI baseline AUROC = 0.717):")
+    print("Cross-Validation summary (training set only and ESI baseline reported in eval.py")
     print(summary[["model", "auroc", "auroc_sd", "recall", "precision", "f1", "brier"]]
           .to_string(index = False))
     print("\nModels saved to", model_dir)

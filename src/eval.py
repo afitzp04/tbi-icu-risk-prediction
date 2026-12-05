@@ -50,9 +50,8 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.calibration import calibration_curve
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import brier_score_loss, roc_auc_score, roc_curve
+from sklearn.metrics import brier_score_loss, roc_auc_score, roc_curve, average_precision_score
 from sklearn.model_selection import StratifiedGroupKFold, cross_val_predict
-from sklearn.metrics import average_precision_score
 
 from preprocessing import random_state
 
@@ -362,8 +361,9 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
             m = group_labels == level
             n = int(m.sum())
             row = {"subgroup": variable, "level": level, "stays": n}
-            if n < min_cell:
-                row["note"] = f"suppressed (n < {min_cell})"
+            n_icu = int(y[m].sum())
+            if n < min_cell or n_icu < min_cell or (n - n_icu) < min_cell:
+                row["note"] = f"suppressed (fewer than {min_cell} stays or events)"
 
             else:
                 ys, ps, es, gs = y[m], p[m], esi[m], np.asarray(groups)[m]
@@ -465,6 +465,8 @@ def main():
         preds = dict(oof)
     preds["esi"] = esi_score(cohort, X.index)
     eval_cohort = cohort.loc[X.index]
+
+
 
 
     # Point estimates
