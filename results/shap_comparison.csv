@@ -1,26 +1,26 @@
 ,lr_mean_abs_shap,xgb_mean_abs_shap,lr_rank,xgb_rank
-ESI missing,0.324,0.1625,1,3
-Triage bypassed,0.2686,0.4561,2,1
-Age,0.1851,0.1242,3,4
-Arrival: unknown,0.1756,0.208,4,2
-ESI 2,0.1657,0.0556,5,12
-Arrival: ambulance,0.1496,0.0248,6,20
-Complaint: fall,0.1392,0.0802,7,6
-ESI 3-5,0.1392,0.0854,8,5
-Complaint: high-energy impact,0.1126,0.0616,9,10
-Pain not assessable,0.1105,0.0597,10,11
-Male,0.0973,0.0387,11,18
-Complaint: transfer,0.0864,0.0457,12,16
-Arrival: walk-in,0.075,0.0076,13,23
-ESI 1,0.0666,0.0502,14,14
-Complaint: ICH / head bleed,0.0609,0.064,15,9
-Complaint: altered mental state,0.0537,0.0359,16,19
-Heart rate,0.048,0.045,17,17
-Diastolic BP,0.0448,0.0492,18,15
-Respiratory rate,0.0376,0.0165,19,22
-Complaint: SDH / SAH,0.0375,0.0065,20,24
-Pain score,0.0253,0.0671,21,8
-Arrival: helicopter,0.0099,0.0017,22,25
-O2 saturation,0.0097,0.0246,23,21
-Systolic BP,0.0096,0.0794,24,7
-Temperature,0.0013,0.0536,25,13
+ESI missing,0.3871,0.2391,1,2
+Triage bypassed,0.3323,0.5558,2,1
+ESI 2,0.2501,0.0989,3,11
+Age,0.2152,0.2079,4,3
+Complaint: fall,0.1954,0.1463,5,5
+Arrival: unknown,0.1667,0.1901,6,4
+Complaint: high-energy impact,0.1345,0.0906,7,13
+ESI 3-5,0.1191,0.0395,8,18
+Complaint: transfer,0.1067,0.0875,9,14
+Male,0.0971,0.0755,10,15
+Arrival: ambulance,0.0938,0.0187,11,22
+ESI 1,0.0869,0.104,12,9
+Complaint: ICH / head bleed,0.0779,0.0991,13,10
+Arrival: walk-in,0.0639,0.0082,14,23
+Heart rate,0.0551,0.1252,15,7
+Pain not assessable,0.0527,0.0206,16,21
+Complaint: altered mental state,0.0494,0.0,17,24
+Respiratory rate,0.0493,0.0367,18,19
+Systolic BP,0.0441,0.1144,19,8
+Complaint: SDH / SAH,0.0361,0.0255,20,20
+Pain score,0.035,0.1445,21,6
+O2 saturation,0.0332,0.0614,22,17
+Diastolic BP,0.0117,0.0987,23,12
+Arrival: helicopter,0.0028,0.0,24,24
+Temperature,0.0019,0.0712,25,16
