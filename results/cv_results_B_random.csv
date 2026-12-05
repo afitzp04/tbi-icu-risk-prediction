@@ -1,6 +1,6 @@
 feature_set,model,best_params,auroc,auroc_sd,recall,recall_sd,precision,precision_sd,f1,f1_sd,brier,brier_sd
-B,logistic_regression,"{'model__C': np.float64(0.6553013900933984), 'model__penalty': 'l2', 'model__solver': 'liblinear'}",0.747,0.035,0.595,0.049,0.692,0.039,0.639,0.041,0.198,0.014
-B,random_forest,"{'model__max_depth': 6, 'model__max_features': 0.5, 'model__min_samples_leaf': 9, 'model__n_estimators': 232}",0.743,0.038,0.57,0.049,0.718,0.049,0.634,0.041,0.199,0.015
-B,xgboost,"{'model__learning_rate': np.float64(0.01754362390093243), 'model__max_depth': 2, 'model__min_child_weight': 7, 'model__n_estimators': 620, 'model__reg_lambda': np.float64(3.5033984911586877)}",0.746,0.036,0.546,0.044,0.725,0.038,0.622,0.036,0.196,0.014
-B,lightgbm,"{'model__learning_rate': np.float64(0.010017714720800423), 'model__min_child_samples': 17, 'model__n_estimators': 358, 'model__num_leaves': 10, 'model__reg_lambda': np.float64(0.21345764135358555)}",0.745,0.039,0.589,0.042,0.698,0.049,0.638,0.04,0.199,0.015
-B,mlp,"{'model__alpha': np.float64(4.446628955475449), 'model__hidden_layer_sizes': (32, 16), 'model__learning_rate_init': np.float64(0.0059487468132197715)}",0.728,0.031,0.531,0.057,0.723,0.042,0.611,0.05,0.204,0.013
+B,logistic_regression,"{'model__C': np.float64(0.5414413211338525), 'model__penalty': 'l2', 'model__solver': 'liblinear'}",0.77,0.007,0.629,0.032,0.715,0.027,0.668,0.013,0.192,0.005
+B,random_forest,"{'model__max_depth': 10, 'model__max_features': 'sqrt', 'model__min_samples_leaf': 2, 'model__n_estimators': 543}",0.77,0.01,0.601,0.028,0.723,0.028,0.656,0.01,0.191,0.004
+B,xgboost,"{'model__learning_rate': np.float64(0.03896217029789141), 'model__max_depth': 5, 'model__min_child_weight': 16, 'model__n_estimators': 289, 'model__reg_lambda': np.float64(0.15177941306507498)}",0.77,0.011,0.611,0.036,0.727,0.029,0.663,0.013,0.191,0.006
+B,lightgbm,"{'model__learning_rate': np.float64(0.011720087201588045), 'model__min_child_samples': 20, 'model__n_estimators': 289, 'model__num_leaves': 18, 'model__reg_lambda': np.float64(1.724932157317901)}",0.77,0.012,0.641,0.032,0.713,0.026,0.674,0.007,0.191,0.005
+B,mlp,"{'model__alpha': np.float64(0.014583329959038995), 'model__hidden_layer_sizes': (32, 16), 'model__learning_rate_init': np.float64(0.0037183641805732083)}",0.756,0.01,0.582,0.031,0.736,0.034,0.649,0.023,0.196,0.007

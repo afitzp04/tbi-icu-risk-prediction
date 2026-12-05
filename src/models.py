@@ -250,7 +250,7 @@ def main():
     out_csv = results_dir / ("cv_results_" + fs + "_" + search_type + ".csv")
     summary.to_csv(out_csv, index = False)
 
-    print("Cross-Validation summary (training set only and ESI baseline AUROC = 0.696):")
+    print("Cross-Validation summary (training set only and ESI baseline AUROC = 0.717):")
     print(summary[["model", "auroc", "auroc_sd", "recall", "precision", "f1", "brier"]]
           .to_string(index = False))
     print("\nModels saved to", model_dir)
