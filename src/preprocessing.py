@@ -60,15 +60,15 @@ chief_complaint_flags = {
     "cc_sdh_sah":        r"\bsdh\b|\bsah\b|subdural|subarachnoid",                                  # bleed around brain
     "cc_transfer":       r"transfer",                                                               # from another hospital
     "cc_impact":         r"\bmvc\b|\bmva\b|ped struck|pedestrian|\bmca\b|motorcycle|bicycl|\bbike", # high energy accident e.g., road crash
-    "cc_altered_mental": r"altered mental|\bams\b|unresponsive|seizure|confus|letharg",
-    "cc_fall":           r"fall",
+    "cc_altered_mental": r"altered mental|\bams\b|unresponsive|seizure|confus|letharg",             # reduced consciousness or seizure
+    "cc_fall":           r"fall",                                                                   # fall mechanism e.g., slip
 }
 
 # fixed seed for reproducibility
 random_state = 42
 
 # continuous features: missing values filled with training median
-# then standardiseed later by make_preprocessor()
+# then standardised later by make_preprocessor()
 numeric = ["age", "temperature", "heartrate", "resprate", "o2sat", "sbp", "dbp", "pain_score"]
 
 # columns describe what occurs after triage -> NEVER used as features
@@ -80,7 +80,7 @@ leakage = ["hadm_id", "outtime", "disposition", "icu_intime", "hours_to_icu",
 
 # Feature building function
 
-def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
+def build_features(cohort: pd.DataFrame) -> pd.DataFrame:
     """Create feature matrix X from triage variables
     Encoding categories as 0/1 does not learn from data,
     so can be completed before train/test split
@@ -93,6 +93,8 @@ def build_features(cohort:pd.DataFrame) -> pd.DataFrame:
     X[numeric] = cohort[numeric]
 
     # binary flags
+    # M or F for gender where male = 1, female = 0, missing -> stops script
+    assert cohort["gender"].isin(["M", "F"]).all(), "missing or unexpected gender values"
     X["male"] = (cohort["gender"] == "M").astype(int)
     X["triage_bypassed"] = cohort["triage_bypassed"].astype(int)   # whole triage form is blank
     X["pain_unable"] = cohort["pain_unable"].astype(int)           # pain could not be assessed -> proxy for consciousness
