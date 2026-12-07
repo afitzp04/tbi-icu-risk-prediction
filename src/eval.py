@@ -357,6 +357,7 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
     # compute bootstrap CIs
     rows = []
     for variable, group_labels in defs.items():
+        variable_rows = []
         for level in pd.unique(group_labels):
             m = group_labels == level
             n = int(m.sum())
@@ -384,7 +385,21 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
                             "gain_ci_low": gain_lo, "gain_ci_high": gain_hi,
                             **classification_metrics(ys, ps, threshold)})
 
-            rows.append(row)
+            variable_rows.append(row)
+
+        # secondary suppression -> levels on one variable add to total stays
+        # when exactly one level is hidden its count can be found by subtraction
+        # hide next smallest level count to stop this
+        
+        hidden = [r for r in variable_rows if isinstance(r["stays"], str)]
+        if len(hidden) == 1:
+            shown = [r for r in variable_rows if not isinstance(r["stays"], str)]
+            if shown:
+                smallest = min(shown, key = lambda r: r["stays"])
+                smallest ["stays"] = "suppressed (protects small cell)"
+        
+        rows.extend(variable_rows)
+
     return pd.DataFrame(rows)
 
 
