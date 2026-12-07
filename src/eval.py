@@ -6,16 +6,17 @@ Inputs: data/processed/train.pkl, data/processed/test.pkl       src/preprocessin
         data/interim/cohort.pkl                                 subgroup variables, ESI
 
 Outputs:
-        results/eval_<mode>_metrics.csv             performance of each model + ESI with 95% CIs
-        results/eval_<mode>_comparisons.csv         AUROC differences vs ESI, vs logistic regression
-        results/eval_<mode>_subgroups.csv           performance of primary model in patient subgroups
-        results/eval_<mode>_thresholds.csv          decision threshold for each model
-        results/eval_<mode>_sensitivity.csv         direct arrivals sensitivity analysis
-        results/eval_<mode>_decision_curve.csv      net benefit by threshold
-        results/fig_<mode>_decision_curve.png       decision curve with ESI rules
-        results/fig_<mode>_roc.png                  ROC curves, all models + ESI
-        results/fig_<mode>_calibration.png          calibration curves 
-        results/fig_<mode>_calibration_primary.png  calibration of primary model plus risk histogram
+        results/eval_<mode>_metrics.csv                 performance of each model + ESI with 95% CIs
+        results/eval_<mode>_comparisons.csv             AUROC differences vs ESI, vs logistic regression
+        results/eval_<mode>_subgroups.csv               performance of primary model in patient subgroups
+        results/eval_<mode>_thresholds.csv              decision threshold for each model
+        results/eval_<mode>_sensitivity.csv             direct arrivals sensitivity analysis
+        results/eval_<mode>_decision_curve.csv          net benefit by threshold
+        results/fig_<mode>_decision_curve.png           decision curve with ESI rules
+        results/fig_<mode>_roc.png                      ROC curves, all models + ESI
+        results/fig_<mode>_calibration.png              calibration curves 
+        results/fig_<mode>_calibration_primary.png      calibration of primary model plus risk histogram
+        results/fig_<mode>_decision_curve_primary.png   decision curve of primary model vs ESI rules
         data/processed/predictions_<mode>.pkl   patient-level predictions -> not committed
         
 
@@ -198,7 +199,7 @@ def calibration_slope(y, p):
     < 1 = predictions too extreme
     > 1 = too cautious
     """
-    # regress outcome onto logit(predicted risk) wherer fitted coefficient becomes slope
+    # regress outcome onto logit(predicted risk) where fitted coefficient becomes slope
     p = np.clip(p, 1e-6, 1 - 1e-6)
     logit = np.log(p / (1 - p)).reshape(-1, 1)
     # C = 1e6 -> almost no regularisation so slope does not shrink towards 0
@@ -235,7 +236,7 @@ def style(ax):
     ax.grid(alpha = 0.25, linewidth = 0.6)
 
 # Plotting ROC curve function
-def plot_roc(y, preds, aucs, path, title):
+def plot_roc(y, preds, aucs, path, title, point = None):
     fig, ax = plt.subplots(figsize = (6, 5.5))
     ax.plot([0, 1], [0, 1], color = "#b0af9e", lw = 1, ls = ":", label = "Chance (0.50)")
 
@@ -243,8 +244,14 @@ def plot_roc(y, preds, aucs, path, title):
     for name, p in preds.items():
         fpr, tpr, _ = roc_curve(y, p)
         is_esi = name == "esi"
-        ax.plot(fpr, tpr, color = colours[name], lw = 2, ls = "--" if is_esi else "-",
+        ax.plot(fpr, tpr, color = colours[name], lw = 1 if is_esi else 1.4, ls = "--" if is_esi else "-",
                 label = f"{labels[name]} ({aucs[name]:.3f})")
+
+    # operating point 
+    if point is not None:
+        ax.scatter(*point, color = colours[primary], s = 45, zorder = 5, edgecolor = "black", linewidth = 0.8,
+                   label = f"{labels[primary]} at chosen threshold")
+    
     ax.set(xlabel = "1 − specificity (false-positive rate)", ylabel = "Sensitivity (true-positive rate)",
            title = title, xlim = (0, 1), ylim = (0, 1.01))
     ax.legend(loc="lower right", fontsize = 8.5, frameon = False, title = "AUROC", title_fontsize = 8.5)
@@ -297,13 +304,14 @@ def plot_calibration_primary(y, p, path, title, intercept, slope):
             transform = ax.transAxes, ha = "right", va = "bottom", fontsize = 9)
     ax.set(ylabel = "Observed proportion admitted to ICU", title = title, xlim = (0, 1), ylim = (0, 1))
     ax.legend(loc = "upper left", fontsize = 8.5, frameon = False)
+    style(ax)
 
     # distribution of predicted risks (wide bins so none are too small)
     axh.hist(p, bins = 20, range = (0, 1), density = True, color = colours[primary], alpha = 0.7)
     axh.set(xlabel = "Predicted risk of ICU admission", ylabel = "Density of stays")
     style(axh)
 
-    fig.tight_layout
+    fig.tight_layout()
     fig.savefig(path, dpi = 300)
     plt.close(fig)
 
@@ -327,7 +335,7 @@ def net_benefit(y, p, thresholds):
     return np.array(out)
 
 # Decision curve plotting function
-def plot_decision_curve(y, preds, path, title):
+def plot_decision_curve(y, preds, path, title, only = None, threshold = None):
     """Decision curve: net benefit of each model vs 'treat-all' and 'treat-none'
     """
 
@@ -348,8 +356,16 @@ def plot_decision_curve(y, preds, path, title):
         if name == "esi":
             continue # ESI is a rank, not probability
         nb = net_benefit(y, p, thr)
-        table[labels[name]] = nb
-        ax.plot(thr, nb, color = colours[name], lw = 2 , label = labels[name])
+        table[labels[name]] = nb # table keeps all models
+        # figure shows every model, or only those listed in only
+        if only is None or name in only:
+            ax.plot(thr, nb, color = colours[name], lw = 1 , label = labels[name])
+
+    # chosen decision threshold line
+    if threshold is not None:
+        ax.axvline(threshold, color = "#555555", lw = 1, alpha = 0.8)
+        ax.text(threshold - 0.01, 0.48, f"Chosen threshold ({threshold:.2f})",
+                ha = "right", va = "center", fontsize = 8, color = "#555555")
 
     # ESI rules as fixed strategies -> bypassed counts as most urgent, as in esi_score
     if "esi" in preds:
@@ -544,8 +560,6 @@ def main():
     eval_cohort = cohort.loc[X.index]
 
 
-
-
     # Point estimates
 
     # computing metrics for each model and ESI
@@ -618,8 +632,11 @@ def main():
     # figures
     # roc
     where = "test set" if mode == "final" else "out-of-fold, training set"
+    lr_point = None
+    if primary in preds:
+        lr_point = (1 - metrics.loc[labels[primary], "specificity"], metrics.loc[labels[primary], "sensitivity"])
     plot_roc(y, preds, metrics["auroc"].rename(index = {v: k for k, v in labels.items()}).to_dict(),
-             results_dir / f"fig_{tag}_roc.png", f"ROC curves ({where})")
+             results_dir / f"fig_{tag}_roc.png", f"ROC curves ({where})", point = lr_point)
 
     # calibration slope
     plot_calibration(y, preds, results_dir / f"fig_{tag}_calibration.png", f"Calibration ({where})")
@@ -636,7 +653,11 @@ def main():
     # decision curve
     decision = plot_decision_curve(y, preds, results_dir / f"fig_{tag}_decision_curve.png",
                                    f"Decision curve ({where})")
-    decision.round(4).to_csv(results_dir / f"eval_{tag}_decision_curve.csv", index=False)
+    decision.round(4).to_csv(results_dir / f"eval_{tag}_decision_curve.csv", index = False)
+    if primary in preds:
+        plot_decision_curve(y, preds, results_dir / f"fig_{tag}_decision_curve_primary.png",
+                            f"Decision curve, {labels[primary].lower()} ({where})",
+                            only = [primary], threshold = thresholds[primary])
 
 
     # Print summary
@@ -654,7 +675,7 @@ def main():
                         "sensitivity", "specificity", "note"] if c in subgroups]
     print(subgroups[cols].round(3).to_string(index = False))
     print("\nSensitivity analysis (direct arrivals only):")
-    print(sensitivity.round(3).T.to_string(header=False))
+    print(sensitivity.round(3).T.to_string(header = False))
     print(f"\nSaved results/eval_{tag}_*.csv and results/fig_{tag}_*.png")
 
 if __name__ == "__main__":

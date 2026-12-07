@@ -6,7 +6,7 @@ Age,0.2152,0.2079,4,3
 Complaint: fall,0.1954,0.1463,5,5
 Arrival: unknown,0.1667,0.1901,6,4
 Complaint: high-energy impact,0.1345,0.0906,7,13
-ESI 3-5,0.1191,0.0395,8,18
+ESI 3 to 5,0.1191,0.0395,8,18
 Complaint: transfer,0.1067,0.0875,9,14
 Male,0.0971,0.0755,10,15
 Arrival: ambulance,0.0938,0.0187,11,22
@@ -15,7 +15,7 @@ Complaint: ICH / head bleed,0.0779,0.0991,13,10
 Arrival: walk-in,0.0639,0.0082,14,23
 Heart rate,0.0551,0.1252,15,7
 Pain not assessable,0.0527,0.0206,16,21
-Complaint: altered mental state,0.0494,0.0,17,24
+Complaint: altered mental status,0.0494,0.0,17,24
 Respiratory rate,0.0493,0.0367,18,19
 Systolic BP,0.0441,0.1144,19,8
 Complaint: SDH / SAH,0.0361,0.0255,20,20
