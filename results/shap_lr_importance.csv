@@ -6,7 +6,7 @@ Age,0.2152,0.2592,1.2959,1 SD
 Complaint: fall,0.1954,-0.3996,0.6706,yes vs no
 Arrival: unknown,0.1667,0.9176,2.5032,yes vs no
 Complaint: high-energy impact,0.1345,-0.6749,0.5092,yes vs no
-ESI 3-5,0.1191,-1.0529,0.3489,yes vs no
+ESI 3 to 5,0.1191,-1.0529,0.3489,yes vs no
 Complaint: transfer,0.1067,0.2355,1.2656,yes vs no
 Male,0.0971,0.196,1.2165,yes vs no
 Arrival: ambulance,0.0938,-0.317,0.7283,yes vs no
@@ -15,7 +15,7 @@ Complaint: ICH / head bleed,0.0779,0.3421,1.4079,yes vs no
 Arrival: walk-in,0.0639,-0.6416,0.5264,yes vs no
 Heart rate,0.0551,0.0846,1.0882,1 SD
 Pain not assessable,0.0527,0.2313,1.2603,yes vs no
-Complaint: altered mental state,0.0494,0.5763,1.7795,yes vs no
+Complaint: altered mental status,0.0494,0.5763,1.7795,yes vs no
 Respiratory rate,0.0493,0.0751,1.078,1 SD
 Systolic BP,0.0441,0.0653,1.0675,1 SD
 Complaint: SDH / SAH,0.0361,-0.082,0.9212,yes vs no

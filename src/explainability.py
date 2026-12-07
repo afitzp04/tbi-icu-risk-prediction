@@ -56,16 +56,16 @@ feature_labels = {
     "age": "Age", "temperature": "Temperature", "heartrate": "Heart rate", "resprate": "Respiratory rate",
     "o2sat": "O2 saturation", "sbp": "Systolic BP", "dbp": "Diastolic BP", "pain_score": "Pain score",
     "male": "Male", "triage_bypassed": "Triage bypassed", "pain_unable": "Pain not assessable",
-    "esi_1": "ESI 1", "esi_2": "ESI 2", "esi_3plus": "ESI 3-5", "esi_missing": "ESI missing",
+    "esi_1": "ESI 1", "esi_2": "ESI 2", "esi_3plus": "ESI 3 to 5", "esi_missing": "ESI missing",
     "arrival_ambulance": "Arrival: ambulance", "arrival_helicopter": "Arrival: helicopter",
     "arrival_walk_in": "Arrival: walk-in", "arrival_unknown": "Arrival: unknown",
     "cc_ich": "Complaint: ICH / head bleed", "cc_sdh_sah": "Complaint: SDH / SAH",
     "cc_transfer": "Complaint: transfer", "cc_impact": "Complaint: high-energy impact",
-    "cc_altered_mental": "Complaint: altered mental state",
+    "cc_altered_mental": "Complaint: altered mental status",
     "cc_fall": "Complaint: fall", "shock_index": "Shock index",
 }
 
-accent = "#5aa2f9"
+accent = "#4d8cd9"
 
 # Feature labelling function
 def label(name):
@@ -208,10 +208,13 @@ def plot_odds_ratios(table, path):
     ax.set_xticks(ticks, [f"{v:g}" for v in ticks])
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.set_yticks(ys, [f"{f} ({p})" for f, p in zip(t["feature"], t["per"])], fontsize = 8.0)
-    ax.set_xlabel("Adjusted odds ratio of ICU admission (95% CI, log scale)  <- lower risk | higher risk ->")
+    ax.set_xlabel("Adjusted odds ratio of ICU admission (95% CI, log scale)\n  <- lower risk | higher risk ->")
     ax.set_title("Adjusted odds ratios (reference: ESI 2, ambulance arrival)", loc = "left", fontsize = 11)
     ax.spines[["top", "right", "left"]].set_visible(False)
-   
+
+    ax.grid(axis = "x", alpha = 0.25, linewidth = 0.6)
+    ax.set_axisbelow(True)
+    
     fig.tight_layout()
     fig.savefig(path, dpi = 300)
     
