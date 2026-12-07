@@ -250,7 +250,7 @@ def plot_summary(shap_values, X_raw, importance, path, seed=42):
     Position = SHAP value, colour = the patient's feature value (light = low, dark = high)
     """
 
-    # plot at most max_points patients (1824) and seed keeps it reproducible
+    # plot at most max_points patients (all 1.960 training stays fit) and seed keeps it reproducible
     feats = list(importance.head(top_n).index)[::-1]
     rng = np.random.default_rng(seed) # reproducibility
     rows = rng.choice(len(shap_values), size = min(max_points, len(shap_values)), replace = False)
