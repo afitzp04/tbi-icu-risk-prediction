@@ -360,7 +360,9 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
         for level in pd.unique(group_labels):
             m = group_labels == level
             n = int(m.sum())
-            row = {"subgroup": variable, "level": level, "stays": n}
+            # stays below min_cell written as text so it does not reach .csv
+            row = {"subgroup": variable, "level": level,
+                   "stays": n if n >= min_cell else f"fewer than {min_cell}"}
             n_icu = int(y[m].sum())
             if n < min_cell or n_icu < min_cell or (n - n_icu) < min_cell:
                 row["note"] = f"suppressed (fewer than {min_cell} stays or events)"
