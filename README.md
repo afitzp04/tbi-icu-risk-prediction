@@ -113,7 +113,7 @@ Place `.csv.gz` files as below as the code uses these folder names as pathways:
 
 ### 1. Exploration (first pass)
 - Restart and run cells of the `exploration.ipynb` notebook up to and including `"Summarise and save explorations:"`
-- Builds cohort (2606 stays) and saves `data/interim/cohort.pkl` and `results/attrition.csv`
+- Builds cohort (2,801 stays, 2,717 patients) and saves `data/interim/cohort.pkl` and `results/attrition.csv`
 
 
 ### 2. Pre-processing
@@ -122,7 +122,7 @@ python src/preprocessing.py
 ```
 - Builds features and patient-level splits
 - Saves `data/processed/train.pkl` and `test.pkl`
-- Prints 1824 training stays and 782 test stays with 0 patients in both sets
+- Prints 1,960 training stays (1,901 patients) and 841 test stays (816 patients) with 0 patients in both sets
 
 
 ### 3. Exploration (second pass)
@@ -202,7 +202,13 @@ Listed in docstrings at beginning of each script:
 
 ## Running without MIMIC database access
 
-MIMIC data cannot be shared, so without PhysioNet access the pipeline cannot be run on "real" data. The saved results and figures in `results/` show the outputs without identifying patient information. ///////// synthetic or demo data ?
+MIMIC data cannot be shared, so without PhysioNet access the pipeline cannot be run on "real" data. The saved results and figures in `results/` show the outputs without identifying patient information.
+
+Markers with credentialed access may reproduce every result by following the Data setup and Running setup sections above.
+
+For those without access:
+- the committed tables and figures in `results/` are the aggregate outputs of the full pipeline
+- a recorded demonstration of the pipeline running end-to-end is available at: XXX
 
 ## Data usage
 
