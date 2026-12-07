@@ -6,16 +6,18 @@ Inputs: data/processed/train.pkl, data/processed/test.pkl       src/preprocessin
         data/interim/cohort.pkl                                 subgroup variables, ESI
 
 Outputs:
-        results/eval_<mode>_metrics.csv         performance of each model + ESI with 95% CIs
-        results/eval_<mode>_comparisons.csv     AUROC differences vs ESI, vs logistic regression
-        results/eval_<mode>_subgroups.csv       performance of primary model in patient subgroups
-        results/eval_<mode>_thresholds.csv      decision threshold for each model
-        results/eval_<mode>_sensitivity.csv     direct arrivals sensitivity analysis
-        results/eval_<mode>_decision_curve.csv  net benefit by threshold
-        results/fig_<mode>_decision_curve.png   decision curve with ESI rules
-        results/fig_<mode>_roc.png              ROC curves, all models + ESI
-        results/fig_<mode>_calibration.png      calibration curves 
+        results/eval_<mode>_metrics.csv             performance of each model + ESI with 95% CIs
+        results/eval_<mode>_comparisons.csv         AUROC differences vs ESI, vs logistic regression
+        results/eval_<mode>_subgroups.csv           performance of primary model in patient subgroups
+        results/eval_<mode>_thresholds.csv          decision threshold for each model
+        results/eval_<mode>_sensitivity.csv         direct arrivals sensitivity analysis
+        results/eval_<mode>_decision_curve.csv      net benefit by threshold
+        results/fig_<mode>_decision_curve.png       decision curve with ESI rules
+        results/fig_<mode>_roc.png                  ROC curves, all models + ESI
+        results/fig_<mode>_calibration.png          calibration curves 
+        results/fig_<mode>_calibration_primary.png  calibration of primary model plus risk histogram
         data/processed/predictions_<mode>.pkl   patient-level predictions -> not committed
+        
 
 ... where mode is either "dev" or "final"
 
@@ -52,6 +54,8 @@ from sklearn.calibration import calibration_curve
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score, roc_curve, average_precision_score
 from sklearn.model_selection import StratifiedGroupKFold, cross_val_predict
+from sklearn.preprocessing import SplineTransformer
+from sklearn.pipeline import make_pipeline
 
 from preprocessing import random_state
 
@@ -194,12 +198,32 @@ def calibration_slope(y, p):
     < 1 = predictions too extreme
     > 1 = too cautious
     """
-    # regress outcome onto logit(predicted risk) where fitted coefficient becomes slope
+    # regress outcome onto logit(predicted risk) wherer fitted coefficient becomes slope
     p = np.clip(p, 1e-6, 1 - 1e-6)
     logit = np.log(p / (1 - p)).reshape(-1, 1)
     # C = 1e6 -> almost no regularisation so slope does not shrink towards 0
     return float(LogisticRegression(C = 1e6).fit(logit, y).coef_[0, 0])
 
+# Calibration slope function
+def calibration_intercept(y, p):
+    """Calibration in the large on the log-odds scale where
+    0 = average risk correct
+    < 0 = predictions too high on average
+    > 0 = predictions too low on average
+    """
+
+    # logistic regression of outcome with logit(p) as a fixed offset
+    # solved for intercept only
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    offset = np.log(p / (1 - p))
+    a = 0.0
+    for _ in range(50):
+        mu = 1 / (1 + np.exp(-(a + offset)))
+        step = np.sum(y - mu) / np.sum(mu * (1 - mu))
+        a += step
+        if abs(step) < 1e-8:
+            break
+    return float(a)
 
 # Figures functions
 
@@ -239,7 +263,7 @@ def plot_calibration(y, preds, path, title):
         if name == "esi":
             continue # ESI is rank, not probability
         obs, pred = calibration_curve(y, p, n_bins = 10, strategy = "quantile")
-        ax.plot(pred, obs, color = colours[name], lw = 2, marker = "o", ms = 4, label = labels[name])
+        ax.plot(pred, obs, color = colours[name], lw = 1, marker = "o", ms = 2, label = labels[name])
     ax.set(xlabel = "Predicted risk of ICU admission", ylabel = "Observed proportion admitted to ICU",
            title = title, xlim = (0, 1), ylim = (0, 1))
     ax.legend(loc = "upper left", fontsize = 8.5, frameon = False)
@@ -248,6 +272,42 @@ def plot_calibration(y, preds, path, title):
     fig.savefig(path, dpi = 300)
     plt.close(fig)
 
+# plot calibration of primary model function
+def plot_calibration_primary(y, p, path, title, intercept, slope):
+    """Calibration of the primary model:
+    smooth curve, binned points, and risk histogram
+    """
+    fig, (ax, axh) = plt.subplots(2, 1, figsize = (6, 6.5), sharex = True,
+                                  gridspec_kw = {"height_ratios": [4, 1]})
+    ax.plot([0, 1], [0, 1], color = "#bab899", lw = 1, ls = ":", label = "Perfect calibration")
+
+    # smooth curve: logistic regression of outcome on a spline of predicted risk
+    smoother = make_pipeline(SplineTransformer(n_knots = 5, degree = 3, knots = "quantile"),
+                             LogisticRegression(C = 1.0, max_iter = 1000))
+    smoother.fit(p.reshape(-1, 1), y)
+    lo, hi = np.quantile(p, [0.01, 0.99])
+    grid = np.linspace(lo, hi, 200).reshape(-1, 1)
+    ax.plot(grid, smoother.predict_proba(grid)[:, 1], color = colours[primary], lw = 1, label = "Smoothed")
+
+    # bin points
+    obs, pred = calibration_curve(y, p, n_bins = 10, strategy = "quantile")
+    ax.scatter(pred, obs, color = colours[primary], s = 10, zorder = 3, label = "Deciles")
+
+    ax.text(0.97, 0.05, f"Intercept {intercept:.2f}\nSlope {slope:.2f}",
+            transform = ax.transAxes, ha = "right", va = "bottom", fontsize = 9)
+    ax.set(ylabel = "Observed proportion admitted to ICU", title = title, xlim = (0, 1), ylim = (0, 1))
+    ax.legend(loc = "upper left", fontsize = 8.5, frameon = False)
+
+    # distribution of predicted risks (wide bins so none are too small)
+    axh.hist(p, bins = 20, range = (0, 1), density = True, color = colours[primary], alpha = 0.7)
+    axh.set(xlabel = "Predicted risk of ICU admission", ylabel = "Density of stays")
+    style(axh)
+
+    fig.tight_layout
+    fig.savefig(path, dpi = 300)
+    plt.close(fig)
+
+    
 
 # Decision curve
 
@@ -494,7 +554,8 @@ def main():
         row = {"model": labels[name], "auroc": safe_auc(y, p), "auprc": average_precision_score(y, p)}
         # excludes ESI from Brier score, calibration slope, classification metrics as it is a rank, not probability
         if name != "esi":
-            row.update({"brier": brier_score_loss(y, p), "calibration_slope": calibration_slope(y, p),
+            row.update({"brier": brier_score_loss(y, p), "calibration_intercept": calibration_intercept(y, p),
+                        "calibration_slope": calibration_slope(y, p),
                         "threshold": thresholds[name], **classification_metrics(y, p, thresholds[name])})
         rows.append(row)
     metrics = pd.DataFrame(rows).set_index("model")
@@ -555,15 +616,24 @@ def main():
     pd.Series(thresholds, name = "threshold").round(4).to_csv(results_dir / f"eval_{tag}_thresholds.csv")
 
     # figures
+    # roc
     where = "test set" if mode == "final" else "out-of-fold, training set"
     plot_roc(y, preds, metrics["auroc"].rename(index = {v: k for k, v in labels.items()}).to_dict(),
              results_dir / f"fig_{tag}_roc.png", f"ROC curves ({where})")
+
+    # calibration slope
     plot_calibration(y, preds, results_dir / f"fig_{tag}_calibration.png", f"Calibration ({where})")
     pd.to_pickle({"y": y, "groups": groups, "index": X.index, "preds": preds, "thresholds": thresholds},
                  processed / f"predictions_{tag}.pkl")
 
 
-    # Decision curve
+    if primary in preds:
+        plot_calibration_primary(y, preds[primary], results_dir / f"fig_{tag}_calibration_primary.png",
+                                 f"Calibration, {labels[primary]} ({where})",
+                                 metrics.loc[labels[primary], "calibration_intercept"],
+                                 metrics.loc[labels[primary], "calibration_slope"])
+
+    # decision curve
     decision = plot_decision_curve(y, preds, results_dir / f"fig_{tag}_decision_curve.png",
                                    f"Decision curve ({where})")
     decision.round(4).to_csv(results_dir / f"eval_{tag}_decision_curve.csv", index=False)
@@ -572,8 +642,8 @@ def main():
     # Print summary
     pd.set_option("display.width", 200)
    
-    show = ["auroc", "auroc_ci_low", "auroc_ci_high", "auprc", "brier", "calibration_slope",
-            "sensitivity", "specificity", "ppv", "flagged_%"]
+    show = ["auroc", "auroc_ci_low", "auroc_ci_high", "auprc", "brier", "calibration_intercept",
+            "calibration_slope", "sensitivity", "specificity", "ppv", "flagged_%"]
     print(f"\nPerformance ({where}) -> thresholds set for {target_recall:.0%} recall on training data:")
     print(metrics[show].round(3).to_string())
     print("\nAUROC differences (paired bootstrap 95% CI):")
