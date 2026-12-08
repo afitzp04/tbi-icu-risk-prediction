@@ -224,21 +224,29 @@ def plot_odds_ratios(table, path):
 # Figures
 
 # Bar chart function
-def plot_bar(importance, path):
+def plot_bar(importance, path, title = "Most influential features, logistic regression (training set)"):
     """Bar chart of mean |SHAP| values for top features
     """
 
     top = importance.head(top_n).iloc[::-1]
-    fig, ax = plt.subplots(figsize = (7, 0.32 * len(top) + 1.2))
-    ax.barh([label(f) for f in top.index], top.values, color = accent, height = 0.6)
-    
+    fig, ax = plt.subplots(figsize = (6.5, 0.3 * len(top) + 1.4))
+    ax.barh([label(f) for f in top.index], top.values, color = accent, height = 0.55)
+
+    # value labels
     for i, v in enumerate(top.values):
-        ax.text(v, i, f" {v:.3f}", va="center", fontsize = 8, color = "#3f3f3c")
-    ax.set_xlabel("Mean |SHAP value| (average impact on log-odds of ICU admission)")
-    ax.set_title("Most influential features, logistic regression (training set)", loc = "left", fontsize = 11)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.set_xlim(0, top.values.max() * 1.18)
-    
+        ax.text(v + top.values.max() * 0.01, i, f"{v:.2f}", va = "center", fontsize = 7.5, color = "#6b6b66")
+
+    # minimal axes
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(axis = "y", length = 0, labelsize = 9)
+    ax.tick_params(axis = "x", labelsize = 8.5)
+    ax.grid(axis = "x", alpha = 0.25, linewidth = 0.6)
+    ax.set_xlabel("Mean |SHAP value| (log-odds of ICU admission)", fontsize = 9)
+
+    ax.set_axisbelow(True)
+
+    # centre title
+    fig.suptitle(title, fontsize = 11, x = 0.5) 
     fig.tight_layout()
     fig.savefig(path, dpi = 300)
     
@@ -248,12 +256,12 @@ def plot_bar(importance, path):
 # Summarise
 
 # Summary plot function
-def plot_summary(shap_values, X_raw, importance, path, seed=42):
+def plot_summary(shap_values, X_raw, importance, path, seed = 42, title = "How each feature shifts predicted ICU risk, logistic regression"):
     """Beeswarm-style summary: one dot per patient per feature.
     Position = SHAP value, colour = the patient's feature value (light = low, dark = high)
     """
 
-    # plot at most max_points patients (all 1.960 training stays fit) and seed keeps it reproducible
+    # plot at most max_points patients (all 1,960 training stays fit) and seed keeps it reproducible
     feats = list(importance.head(top_n).index)[::-1]
     rng = np.random.default_rng(seed) # reproducibility
     rows = rng.choice(len(shap_values), size = min(max_points, len(shap_values)), replace = False)
@@ -270,22 +278,28 @@ def plot_summary(shap_values, X_raw, importance, path, seed=42):
         known = ~np.isnan(raw)
         colour_val = np.full(len(raw), np.nan)
         if known.sum() > 1:
-            colour_val[known] = pd.Series(raw[known]).rank(pct=True).values
+            if set(np.unique(raw[known])) <= {0, 1}:
+                colour_val[known] = raw[known] # binary where lightest is no, darkest is yes
+            else:
+                colour_val[known] = pd.Series(raw[known]).rank(pct = True).values # continuous for percentile rank
+
         jitter = rng.normal(0, 0.08, len(s))
-        ax.scatter(s[~known], i + jitter[~known], s = 6, color = "#c3c2b7", alpha = 0.7, linewidths = 0)
+        ax.scatter(s[~known], i + jitter[~known], s = 6, color = "#c3c2b7", alpha = 0.7, linewidths = 0, zorder = 3)
         ax.scatter(s[known], i + jitter[known], s = 6, c = colour_val[known], cmap = cmap, vmin = 0, vmax = 1,
                    alpha = 0.8, linewidths = 0)
 
     ax.axvline(0, color = "#8a8984", lw =  0.8)
     ax.set_yticks(range(len(feats)), [label(f) for f in feats], fontsize = 9)
-    ax.set_xlabel("SHAP value (impact on log-odds of ICU admission)  <- lowers risk | raises risk ->")
-    ax.set_title("How each feature shifts predicted ICU risk, logistic regression", loc = "left", fontsize = 11)
+    
+    ax.set_xlabel("SHAP value (impact on log-odds of ICU admission)\n  <- lowers risk | raises risk ->")
+    
     ax.spines[["top", "right", "left"]].set_visible(False)
     sm = plt.cm.ScalarMappable(cmap = cmap, norm = plt.Normalize(0, 1))
     cbar = fig.colorbar(sm, ax = ax, fraction = 0.03, pad = 0.02, ticks = [0, 1])
     cbar.ax.set_yticklabels(["Low", "High"], fontsize = 8)
     cbar.set_label("Feature value (grey = missing, imputed)", fontsize = 8)
 
+    fig.suptitle(title, fontsize = 11, x = 0.5) 
     fig.tight_layout()
     fig.savefig(path, dpi = 300)
 
@@ -318,6 +332,18 @@ def main():
     importance = lr_shap.abs().mean().sort_values(ascending = False)
     binary = {f for f in X.columns if set(X[f].dropna().unique()) <= {0, 1}}
 
+    # grouped importance: one-hot categories of the same variable summed per patient (exact for linear SHAP)
+    group_cols = {"ESI (all levels)": [c for c in lr_shap.columns if c.startswith("esi_")],
+                  "Arrival mode (all categories)": [c for c in lr_shap.columns if c.startswith("arrival_")]}
+    grouped = lr_shap.copy()
+    for g, cols in group_cols.items():
+        grouped[g] = lr_shap[cols].sum(axis = 1)
+        grouped = grouped.drop(columns = cols)
+    importance_grouped = grouped.abs().mean().sort_values(ascending = False)
+    importance_grouped.round(4).to_csv(results_dir / "shap_lr_importance_grouped.csv")
+    plot_bar(importance_grouped, results_dir / "fig_shap_lr_bar_grouped.png",
+             title = "Most influential variables, categories combined\n (logistic regression, training set)")
+
     # 0/1 columns -> odds ratio is yes vs no
     # continuous columns are standardised so per 1 SD
     table = pd.DataFrame({
@@ -330,7 +356,8 @@ def main():
 
     # save results and figures
     table.round(4).to_csv(results_dir / "shap_lr_importance.csv", index = False)
-    plot_bar(importance, results_dir / "fig_shap_lr_bar.png")
+    plot_bar(importance, results_dir / "fig_shap_lr_bar.png",
+             title = "Most influential features, categories shown separately\n (logistic regression, training set)")
     plot_summary(lr_shap, X, importance, results_dir / "fig_shap_lr_summary.png")
 
     # print top features
