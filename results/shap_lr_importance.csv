@@ -14,7 +14,7 @@ ESI 1,0.0869,0.2879,1.3337,yes vs no
 Complaint: ICH / head bleed,0.0779,0.3421,1.4079,yes vs no
 Arrival: walk-in,0.0639,-0.6416,0.5264,yes vs no
 Heart rate,0.0551,0.0846,1.0882,1 SD
-Pain not assessable,0.0527,0.2313,1.2603,yes vs no
+Pain unable to be assessed,0.0527,0.2313,1.2603,yes vs no
 Complaint: altered mental status,0.0494,0.5763,1.7795,yes vs no
 Respiratory rate,0.0493,0.0751,1.078,1 SD
 Systolic BP,0.0441,0.0653,1.0675,1 SD

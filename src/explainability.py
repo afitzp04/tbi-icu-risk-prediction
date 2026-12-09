@@ -55,7 +55,7 @@ results_dir = root / "results"
 feature_labels = {
     "age": "Age", "temperature": "Temperature", "heartrate": "Heart rate", "resprate": "Respiratory rate",
     "o2sat": "O2 saturation", "sbp": "Systolic BP", "dbp": "Diastolic BP", "pain_score": "Pain score",
-    "male": "Male", "triage_bypassed": "Triage bypassed", "pain_unable": "Pain not assessable",
+    "male": "Male", "triage_bypassed": "Triage bypassed", "pain_unable": "Pain unable to be assessed",
     "esi_1": "ESI 1", "esi_2": "ESI 2", "esi_3plus": "ESI 3 to 5", "esi_missing": "ESI missing",
     "arrival_ambulance": "Arrival: ambulance", "arrival_helicopter": "Arrival: helicopter",
     "arrival_walk_in": "Arrival: walk-in", "arrival_unknown": "Arrival: unknown",
