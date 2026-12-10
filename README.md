@@ -126,7 +126,7 @@ python src/preprocessing.py
 
 
 ### 3. Exploration (second pass)
-- Run remaining cells of `exploration.ipynb` i.e., `"Chief complaint terms"` and `"Training baseline figure for reference"` which require `train.pkl`
+- Run remaining cells of `exploration.ipynb` i.e., `"Chief complaint terms"`, `"Training baseline figure for reference"` `"Mean absolute difference"`, and `"Descriptive death report"` which require `train.pkl`
 
 
 ### 4. Models

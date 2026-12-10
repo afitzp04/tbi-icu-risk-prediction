@@ -1,4 +1,4 @@
-threshold,treat_all,treat_none,Logistic regression,Random forest,XGBoost,LightGBM,MLP,ESI rule: ICU if ESI 1 or bypassed,ESI rule: ICU if ESI 1-2 or bypassed
+threshold,treat_all,treat_none,Logistic regression,Random forest,XGBoost,LightGBM,MLP,ESI rule: ICU if ESI 1 or bypassed,ESI rule: ICU if ESI 1 or 2 or bypassed
 0.05,0.4296,0.0,0.4296,0.4296,0.4296,0.4296,0.4286,0.2614,0.4231
 0.06,0.4236,0.0,0.4231,0.4236,0.4236,0.4236,0.4227,0.2603,0.4177
 0.07,0.4174,0.0,0.4169,0.4174,0.4175,0.4174,0.416,0.2591,0.412

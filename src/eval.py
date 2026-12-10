@@ -55,7 +55,7 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.calibration import calibration_curve
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import brier_score_loss, roc_auc_score, roc_curve, average_precision_score
+from sklearn.metrics import brier_score_loss, roc_auc_score, roc_curve, average_precision_score, precision_recall_curve
 from sklearn.model_selection import StratifiedGroupKFold, cross_val_predict
 from sklearn.preprocessing import SplineTransformer
 from sklearn.pipeline import make_pipeline
@@ -71,8 +71,15 @@ primary = "logistic_regression"    # simplest of equally best models in CV
 target_recall = 0.80               # catch ≥ 80% of ICU patients
 n_boot = 1000                      # bootstrap resamples for confidence intervals
 min_cell = 10                      # suppress subgroup results based on fewer stays than this
-n_folds = 5
+n_folds = 5                        # folds
 clinical_range = (0.2, 0.5)        # clinically relevant decision thresholds for curve
+
+# ESI rules
+# fixed yes/no -> flagged when flipped ESI score is at or above the cut-off
+# bypassed (missing ESI) scores 0 -> always flagged, as seen in esi_score
+esi_rules = {"ESI rule: ICU if ESI 1 or bypassed": -1,
+             "ESI rule: ICU if ESI 1 or 2 or bypassed": -2}
+
 
 root = Path(__file__).resolve().parents[1]
 processed = root / "data" / "processed"
@@ -318,6 +325,129 @@ def plot_calibration_primary(y, p, path, title, intercept, slope):
     fig.savefig(path, dpi = 300)
     plt.close(fig)
 
+
+# Precision recall curve function
+
+def plot_pr(y, preds, path, title):
+    fig, ax = plt.subplots(figsize = (6, 5.5))
+    ax.axhline(y.mean(), color = "#b0af9e", lw = 1, ls = ":", label = f"Chance ({y.mean():.2f})")
+
+    # plot for each model with AUPRC in legend
+    for name, p in preds.items():
+        prec, rec, _ = precision_recall_curve(y, p)
+        is_esi = name == "esi"
+        ax.plot(rec, prec, color = colours[name], lw = 1 if is_esi else 1.4, ls = "--" if is_esi else "-",
+                label = f"{labels[name]} ({average_precision_score(y, p):.3f})")
+    ax.set(xlabel = "Sensitivity (recall)", ylabel = "Positive predictive value (precision)",
+           title = title, xlim = (0, 1), ylim = (0, 1.01))
+    ax.legend(loc = "lower left", fontsize = 8.5, frameon = False, title = "AUPRC", title_fontsize = 8.5)
+    
+    style(ax)
+    fig.tight_layout
+    fig.savefig(path, dpi = 300)
+    plt.close(fig)
+
+
+# Descriptive tables
+
+# descriptive table function
+def describe_groups(rows_cohort, rows_X, groups_masks, extra = None):
+    """Descriptive table with one column per group, aggregate only
+    Counts below min_cell are written as text, and where one level of multilevel variable is hidden,
+    the next smallest level in that column is also hidden
+    Hidden count not found by subtraction
+    """
+
+    esi = rows_cohort["acuity"].map({1: "ESI 1", 2: "ESI 2", 3: "ESI 3 to 5", 4: "ESI 3 to 5",
+                                     5: "ESI 3 to 5"}).fillna("ESI missing").values
+    arrival = {c: c.replace("arrival_", "Arrival: ").replace("_", " ") for c in rows_X if c.startswith("arrival_")}
+    flags = {"male": "Male", "triage_bypassed": "Triage bypassed", "pain_unable": "Pain unable to be assessed",
+             "cc_ich": "Complaint: ICH / head bleed", "cc_sdh_sah": "Complaint: SDH / SAH",
+             "cc_transfer": "Complaint: transfer", "cc_impact": "Complaint: high-energy impact",
+             "cc_altered_mental": "Complaint: altered mental status", "cc_fall": "Complaint: fall"}
+    continuous = {"age": "Age, years", "heartrate": "Heart rate, bpm", "sbp": "Systolic BP, mmHg",
+                  "resprate": "Respiratory rate, /min", "o2sat": "O2 saturation, %", "pain_score": "Pain score"}
+
+    def count(m, g):
+        n, total = int((m & g).sum()), int(g.sum())
+        return f"{n} ({100 * n / total:.1f}%)" if n >= min_cell else f"fewer than {min_cell}"
+
+    def median_iqr(values, g):
+        v = values[g]
+        v = v[~np.isnan(v)]
+        if len(v) < min_cell:
+            return "not shown"
+        return f"{np.median(v):.0f} ({np.percentile(v, 25):.0f} to {np.percentile(v, 75):.0f})"
+
+    # extra = {(section, characteristic): one value per group}
+    # placed after stay count
+    table = {}
+    for i, (col, g) in enumerate(groups_masks.items()):
+        g = np.asarray(g)
+        out = {("Stays", ""): f"{int(g.sum())}" if g.sum() >= min_cell else f"fewer than {min_cell}"}
+        for key, values in (extra or {}).items():
+            out[key] = values[i]
+        
+        for name, label_ in continuous.items():
+            if name in rows_cohort:
+                values = rows_cohort[name].values.astype(float)
+                out[("Continuous, median (IQR)", label_)] = median_iqr(values, g)
+                out[("Missing, n (%)", label_)] = count(np.isnan(values), g)
+        
+        for name, label_ in flags.items():
+            if name in rows_X:
+                out[("Flags, n (%)", label_)] = count(rows_X[name].values == 1, g)
+        
+        # multi-level variables with secondary suppression
+        for block, levels in [("ESI, n (%)", {l: esi == l for l in ["ESI 1", "ESI 2", "ESI 3 to 5", "ESI missing"]}),
+                              ("Arrival, n (%)", {lab: rows_X[c].values == 1 for c, lab in arrival.items()})]:
+            cells = {l: count(m, g) for l, m in levels.items()}
+            sizes = {l: int((m & g).sum()) for l, m in levels.items()}
+            hidden = [l for l in cells if cells[l].startswith("fewer")]
+            shown = [l for l in cells if l not in hidden and sizes[l] > 0]
+            
+            if len(hidden) == 1 and shown:
+                cells[min(shown, key = sizes.get)] = "suppressed (protects small cell)"
+            for l, v in cells.items():
+                out[(block, l)] = v
+        
+        table[col] = out
+    
+    t = pd.DataFrame(table)
+    t.index = pd.MultiIndex.from_tuples(t.index, names = ["section", "characteristic"])
+    return t
+
+# Characteristics table function
+def characteristics_table(train, test, cohort):
+    """Training vs test set characteristics (TRIPOD+AI item 20b)
+    """
+    
+    X = pd.concat([train["X"], test["X"]])
+    rows_cohort = cohort.loc[X.index]
+    is_test = np.r_[np.zeros(len(train["X"]), bool), np.ones(len(test["X"]), bool)]
+    y = np.r_[train["y"].values, test["y"].values]
+   
+    # two columns only: adding ICU/no ICU columns would let a hidden cell be found by subtraction
+    masks = {"Training set": ~is_test, "Test set": is_test}
+    patients = np.r_[train["groups"].values, test["groups"].values]
+    extra = {("Patients", ""): [str(len(np.unique(patients[m]))) for m in masks.values()],
+             ("ICU within 24 h, n (%)", ""): [f"{int(y[m].sum())} ({100 * y[m].mean():.1f}%)" for m in masks.values()]}
+    
+    return describe_groups(rows_cohort, X, masks, extra)
+
+# Missed ICU admissions table function
+def missed_table(eval_cohort, X, y, p, threshold):
+    """ICU admissions flagged vs missed by the primary model at the decision threshold
+    """
+
+    icu = y == 1
+    masks = {"ICU, flagged": icu & (p >= threshold), "ICU, missed": icu & (p < threshold)}
+    h = eval_cohort["hours_to_icu"].values.astype(float)
+    extra = {("Hours to ICU, median (IQR)", ""): [
+        f"{np.median(h[m]):.1f} ({np.percentile(h[m], 25):.1f} to {np.percentile(h[m], 75):.1f})"
+        if m.sum() >= min_cell else "not shown" for m in masks.values()]}
+    
+    return describe_groups(eval_cohort, X, masks, extra) 
     
 
 # Decision curve
@@ -376,11 +506,9 @@ def plot_decision_curve(y, preds, path, title, only = None, threshold = None):
 
     # ESI rules as fixed strategies -> bypassed counts as most urgent, as in esi_score
     if "esi" in preds:
-        rules = {"ESI rule: ICU if ESI 1 or bypassed": -1,
-                 "ESI rule: ICU if ESI 1-2 or bypassed": -2,}
         # flag patients who meet rule -> compute net benefit at all thresholds
         # plot
-        for (rule, cut), ls in zip(rules.items(),["--", "-."]):
+        for (rule, cut), ls in zip(esi_rules.items(),["--", "-."]):
             flagged = (preds["esi"] >= cut).astype(float) # 1 = sent to ICU by the rule
             nb = net_benefit(y, flagged, thr)
             table[rule] = nb
@@ -438,10 +566,18 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
 
     # loop through subgroups and levels
     # compute bootstrap CIs
+    # fixed order -> tables and forest plot read same for every run
+    order = {"Triage": ["Normally triaged", "Bypassed"], "Sex": ["Female", "Male"], "Age": ["18-64", "65+"],
+             "Race": ["Asian", "Black", "Hispanic/Latino", "White", "Other/unknown"],
+             "Transfer": ["Not transferred", "Transferred in"]}
+
     rows = []
     for variable, group_labels in defs.items():
         variable_rows = []
-        for level in pd.unique(group_labels):
+        present = set(pd.unique(group_labels))
+        levels = [l for l in order.get(variable, []) if l in present] or list(pd.unique(group_labels))
+        
+        for level in levels:
             m = group_labels == level
             n = int(m.sum())
             # stays below min_cell written as text so it does not reach .csv
@@ -498,7 +634,7 @@ def plot_subgroups(sub, path, title, overall = None):
     # first row at top
     ys = np.arange(len(t))[::-1]
     # CI exlcudes 0
-    sig = t["gain_ci_low"] > 0
+    sig = (t["gain_ci_low"] > 0) | (t["gain_ci_high"] < 0)
     col = np.where(sig, colours[primary], "#b5b4ad")
 
     fig, ax = plt.subplots(figsize = (6.5, 0.32 * len(t) + 1.4))
@@ -512,7 +648,7 @@ def plot_subgroups(sub, path, title, overall = None):
     # plot legend
     from matplotlib.lines import Line2D
     handles = [Line2D([0], [0], color = colours[primary], lw = 1.8, marker = "o", ms = 5,
-                      label = "95% CI excludes 0 (clear gain)"),
+                      label = "95% CI excludes 0"),
                 Line2D([0], [0], color = "#b5b4ad", lw = 1.8, marker = "o", ms = 5,
                        label = "95% CI includes 0 (uncertain)")]
 
@@ -634,7 +770,12 @@ def main():
             row.update({"brier": brier_score_loss(y, p), "calibration_intercept": calibration_intercept(y, p),
                         "calibration_slope": calibration_slope(y, p),
                         "threshold": thresholds[name], **classification_metrics(y, p, thresholds[name])})
+        
         rows.append(row)
+
+    # ESI rules as yes/no classifier at cut offs
+    for rule, cut in esi_rules.items():
+        rows.append({"model": rule, **classification_metrics(y, preds["esi"], cut)})
     metrics = pd.DataFrame(rows).set_index("model")
 
 
@@ -642,15 +783,35 @@ def main():
     
     # Bootstrap resamples for 95% CIs of AUROC and differences vs ESI and primary model
     print(f"Bootstrapping {n_boot} patient resamples ...")
+    
+    # every metric in performance table gets 95% CI from same resamples
     boot = {name: [] for name in preds}
+    boot_all = {name: [] for name in list(preds) + list(esi_rules)}
+    
     for idx in patient_bootstrap(groups, n_boot):
+        yb = y[idx]
+        
         for name, p in preds.items():
-            boot[name].append(safe_auc(y[idx], p[idx]))
+            pb = p[idx]
+            auc = safe_auc(yb, pb)
+            boot[name].append(auc)
+            draw = {"auroc": auc, "auprc": average_precision_score(yb, pb) if len(np.unique(yb)) == 2 else np.nan}
+            if name != "esi":
+                draw.update({"brier": brier_score_loss(yb, pb), "calibration_intercept": calibration_intercept(yb, pb),
+                             "calibration_slope": calibration_slope(yb, pb),
+                             **classification_metrics(yb, pb, thresholds[name])})
+            
+            boot_all[name].append(draw)
+        
+        for rule, cut in esi_rules.items():
+            boot_all[rule].append(classification_metrics(yb, preds["esi"][idx], cut))
+   
     # convert to arrays for CI calculation
     boot = {k: np.array(v) for k, v in boot.items()}
-    for name in preds:
-        lo, hi = ci(boot[name])
-        metrics.loc[labels[name], ["auroc_ci_low", "auroc_ci_high"]] = [lo, hi]
+    for name, draws in boot_all.items():
+        draws = pd.DataFrame(draws)
+        for metric in draws.columns:
+            metrics.loc[labels.get(name, name), [f"{metric}_ci_low", f"{metric}_ci_high"]] = ci(draws[metric])
 
     # paired comparisons of AUROC differences against ESI and primary model
     comparisons = []
@@ -682,7 +843,9 @@ def main():
 
     # Save
     results_dir.mkdir(parents = True, exist_ok = True)
-    tag = mode
+
+    # feature set B is main analysis -> others get own file name
+    tag = mode if fs == "B" else f"{mode}_{fs}"
 
     # save results to CSV files
     metrics.round(3).to_csv(results_dir / f"eval_{tag}_metrics.csv")
@@ -700,6 +863,18 @@ def main():
         lr_point = (1 - metrics.loc[labels[primary], "specificity"], metrics.loc[labels[primary], "sensitivity"])
     plot_roc(y, preds, metrics["auroc"].rename(index = {v: k for k, v in labels.items()}).to_dict(),
              results_dir / f"fig_{tag}_roc.png", f"ROC curves ({where})", point = lr_point)
+
+    # precision recall curve
+    plot_pr(y, preds, results_dir / f"fig_{tag}_pr.png", f"Precision-recall curves ({where})")
+
+    # descriptive tables
+    # train vs test characteristics
+    characteristics_table(train, test, cohort).to_csv(results_dir / "characteristics.csv")
+    
+    if primary in preds:
+        missed_table(eval_cohort, X, y, preds[primary], thresholds[primary]).to_csv(
+            results_dir / f"eval_{tag}_missed_icu.csv"
+        )
 
     # calibration slope
     plot_calibration(y, preds, results_dir / f"fig_{tag}_calibration.png", f"Calibration ({where})")
