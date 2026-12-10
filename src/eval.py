@@ -17,6 +17,7 @@ Outputs:
         results/fig_<mode>_calibration.png              calibration curves 
         results/fig_<mode>_calibration_primary.png      calibration of primary model plus risk histogram
         results/fig_<mode>_decision_curve_primary.png   decision curve of primary model vs ESI rules
+        results/fig_<mode>_subgroups.png                AUROC gain over ESI by subgroup (primary model)
         data/processed/predictions_<mode>.pkl   patient-level predictions -> not committed
         
 
@@ -478,6 +479,62 @@ def subgroup_table(eval_cohort, X, y, p, esi, threshold, groups):
 
     return pd.DataFrame(rows)
 
+# Add in subgroup analysis
+
+# Forest plot function
+def plot_subgroups(sub, path, title, overall = None):
+    """Forest plot of AUROC gain over ESI (primary model minus ESI) in each subgroup,
+    paired 95% CIs
+    Suppressed rows (no gain estimate) left out
+    """
+
+    t = sub[sub["gain_vs_esi"].notna()].reset_index(drop = True)
+    # first row at top
+    ys = np.arange(len(t))[::-1]
+    # CI exlcudes 0
+    sig = t["gain_ci_low"] > 0
+    col = np.where(sig, colours[primary], "#b5b4ad")
+
+    fig, ax = plt.subplots(figsize = (6.5, 0.32 * len(t) + 1.4))
+    ax.hlines(ys, t['gain_ci_low'], t["gain_ci_high"], color = col, lw = 1.8)
+    ax.scatter(t["gain_vs_esi"], ys, color = col, s = 22, zorder = 3)
+    ax.axvline(0, color = "#8a8984", lw = 0.9)
+    
+    if overall is not None:
+        ax.axvline(overall, color = colours[primary], lw = 0.9, ls = "--", alpha = 0.7)
+
+    # plot legend
+    from matplotlib.lines import Line2D
+    handles = [Line2D([0], [0], color = colours[primary], lw = 1.8, marker = "o", ms = 5,
+                      label = "95% CI excludes 0 (clear gain)"),
+                Line2D([0], [0], color = "#b5b4ad", lw = 1.8, marker = "o", ms = 5,
+                       label = "95% CI includes 0 (uncertain)")]
+
+    if overall is not None:
+        handles.append(Line2D([0], [0], color = colours[primary], lw = 0.9, ls = "--", alpha = 0.7,
+                              label = f"Overall gain ({overall:.3f})"))
+    ax.legend(handles = handles, loc = "upper center", bbox_to_anchor = (0.5, -0.16),
+              ncol = 3, fontsize = 8, frameon = False)
+
+    # separators between variables
+    for i in range(1, len(t)):
+        if t.loc[i, "subgroup"] != t.loc[i - 1, "subgroup"]:
+            ax.axhline(ys[i] + 0.5, color = "#e3e2dc", lw = 0.8)
+
+    # formatting
+    ax.set_yticks(ys, [f"{s}: {l}" for s, l in zip(t["subgroup"], t["level"])], fontsize = 8.5)
+    ax.tick_params(axis = "y", length = 0)
+    ax.set_xlabel("AUROC gain over ESI (logistic regression minus ESI, paired 95% CI)", fontsize = 9)
+    ax.set_ylim(-0.7, ys.max() + 1.3)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.grid(axis = "x", alpha = 0.25, linewidth = 0.6)
+    ax.set_axisbelow(True)
+
+    fig.suptitle(title, fontsize = 11, x = 0.5)
+    fig.tight_layout()
+    fig.savefig(path, dpi = 300, bbox_inches = "tight")
+    plt.close(fig)
+
 
 # Sensitivity analysis for direct arrivals
 
@@ -659,6 +716,14 @@ def main():
                             f"Decision curve, {labels[primary].lower()} ({where})",
                             only = [primary], threshold = thresholds[primary])
 
+    # subgroup plots
+    if len(subgroups) and "gain_vs_esi" in subgroups:
+        overall = comparisons.loc[(comparisons["model"] == labels[primary]) &          
+                                  (comparisons["compared_with"] == labels["esi"]), "auroc_difference"]
+        
+        plot_subgroups(subgroups, results_dir / f"fig_{tag}_subgroups.png",
+                       f"Gain over ESI by subgroup, {labels[primary].lower()} ({where})",
+                       overall = overall.iloc[0] if len(overall) else None)
 
     # Print summary
     pd.set_option("display.width", 200)
