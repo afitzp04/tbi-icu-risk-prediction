@@ -12,7 +12,7 @@ Design notes:
 - each model is pipeline i.e., preprocessor -> classifier
 - pipeline is re-fitted for every CV fold so imputation medians and scaling are learned from training folds only
 - folds grouped by patient so patient's visits are never in both training and validation fold
-- class weighting deals with the mild class imbalance of 46% ICU
+- no class imbalance -> near balanced outcome (46% ICU), and weighting/oversampling shifts predicted risks, may harm calibration
 - therefore SMOTE (synthetic oversampling) is not required due to its mildness
 - hyperparameters chosen by grid or randomised search to maximise AUROC
 """
@@ -77,14 +77,14 @@ def candidate_models():
     models = {
         # LR = interpretable baseline where C = inverse regularisation strength
         "logistic_regression": (
-            LogisticRegression(class_weight = "balanced", max_iter = 2000, random_state = random_state),
+            LogisticRegression(max_iter = 2000, random_state = random_state),
             {"model__C": [0.01, 0.1, 1, 10]},
         ),
         
         # RF = averages multiple decision trees to capture non-linear effects
         # and interactions between features
         "random_forest": (
-            RandomForestClassifier(n_estimators = 300, class_weight = "balanced",
+            RandomForestClassifier(n_estimators = 300,
                                    random_state = random_state, n_jobs = -1),
             {"model__max_depth": [4, 6, 8, None],
              "model__min_samples_leaf": [5, 20]},
@@ -110,7 +110,7 @@ def candidate_models():
     try:
         from lightgbm import LGBMClassifier
         models["lightgbm"] = (
-            LGBMClassifier(n_estimators = 300, class_weight = "balanced", subsample = 0.8,
+            LGBMClassifier(n_estimators = 300, subsample = 0.8,
                            subsample_freq = 1, colsample_bytree = 0.8,
                            random_state = random_state, verbose = -1),
             {"model__num_leaves": [7, 15],
