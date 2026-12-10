@@ -337,7 +337,7 @@ def plot_pr(y, preds, path, title):
         prec, rec, _ = precision_recall_curve(y, p)
         is_esi = name == "esi"
         ax.plot(rec, prec, color = colours[name], lw = 1 if is_esi else 1.4, ls = "--" if is_esi else "-",
-                label = f"{labels[name]} ({average_precision_score(y, p):.3f})")
+                drawstyle = "steps-post", label = f"{labels[name]} ({average_precision_score(y, p):.3f})")
     ax.set(xlabel = "Sensitivity (recall)", ylabel = "Positive predictive value (precision)",
            title = title, xlim = (0, 1), ylim = (0, 1.01))
     ax.legend(loc = "lower left", fontsize = 8.5, frameon = False, title = "AUPRC", title_fontsize = 8.5)
@@ -859,7 +859,7 @@ def main():
     # roc
     where = "test set" if mode == "final" else "out-of-fold, training set"
     lr_point = None
-    
+
     if primary in preds:
         lr_point = (1 - metrics.loc[labels[primary], "specificity"], metrics.loc[labels[primary], "sensitivity"])
     plot_roc(y, preds, metrics["auroc"].rename(index = {v: k for k, v in labels.items()}).to_dict(),
