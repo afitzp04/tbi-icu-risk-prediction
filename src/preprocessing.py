@@ -42,7 +42,7 @@ outcome = "icu_24h"
 # A = baseline triage variables (vitals, age, sex, pain, ESI, arrival mode, flags)
 # B = A + chief complaint flags
 # C = B + derived vital sign features
-feature_set = "A"
+feature_set = "B"
 
 # Ablation i.e., removing information to measure its contribution to model performance
 # drop_esi = True -> removes ESI acuity columns

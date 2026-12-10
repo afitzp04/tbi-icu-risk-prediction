@@ -1,0 +1,10 @@
+model,compared_with,auroc_difference,ci_low,ci_high,p_two_sided
+Logistic regression,ESI alone,0.0379,0.019,0.057,0.0
+Random forest,ESI alone,0.0345,0.0174,0.054,0.002
+XGBoost,ESI alone,0.0358,0.0182,0.0558,0.0
+LightGBM,ESI alone,0.0377,0.02,0.0568,0.0
+MLP,ESI alone,0.0152,-0.0048,0.0355,0.13
+Random forest,Logistic regression,-0.0035,-0.0145,0.0072,0.572
+XGBoost,Logistic regression,-0.0021,-0.0122,0.0071,0.686
+LightGBM,Logistic regression,-0.0002,-0.0111,0.0114,0.966
+MLP,Logistic regression,-0.0227,-0.0335,-0.0123,0.0
