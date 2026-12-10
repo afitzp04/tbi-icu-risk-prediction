@@ -1,0 +1,6 @@
+feature_set,model,best_params,auroc,auroc_sd,recall,recall_sd,precision,precision_sd,f1,f1_sd,brier,brier_sd
+A,logistic_regression,"{'model__C': np.float64(0.6553013900933984), 'model__penalty': 'l2', 'model__solver': 'liblinear'}",0.758,0.007,0.599,0.019,0.732,0.032,0.658,0.009,0.194,0.004
+A,random_forest,"{'model__max_depth': 12, 'model__max_features': 0.5, 'model__min_samples_leaf': 17, 'model__n_estimators': 591}",0.762,0.01,0.605,0.019,0.729,0.029,0.66,0.01,0.194,0.004
+A,xgboost,"{'model__learning_rate': np.float64(0.02171140223187999), 'model__max_depth': 2, 'model__min_child_weight': 13, 'model__n_estimators': 358, 'model__reg_lambda': np.float64(0.10325337616482036)}",0.759,0.009,0.591,0.036,0.733,0.029,0.653,0.024,0.194,0.004
+A,lightgbm,"{'model__learning_rate': np.float64(0.011128194768838964), 'model__min_child_samples': 43, 'model__n_estimators': 340, 'model__num_leaves': 23, 'model__reg_lambda': np.float64(1.338292807656262)}",0.763,0.012,0.606,0.037,0.724,0.017,0.659,0.018,0.193,0.005
+A,mlp,"{'model__alpha': np.float64(0.004982752357076452), 'model__hidden_layer_sizes': (64,), 'model__learning_rate_init': np.float64(0.008861577452533072)}",0.743,0.015,0.582,0.025,0.721,0.031,0.644,0.015,0.2,0.007

@@ -859,6 +859,7 @@ def main():
     # roc
     where = "test set" if mode == "final" else "out-of-fold, training set"
     lr_point = None
+    
     if primary in preds:
         lr_point = (1 - metrics.loc[labels[primary], "specificity"], metrics.loc[labels[primary], "sensitivity"])
     plot_roc(y, preds, metrics["auroc"].rename(index = {v: k for k, v in labels.items()}).to_dict(),
