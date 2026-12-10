@@ -92,7 +92,6 @@ def candidate_models():
     }
 
     # XGBoost = gradient boosting: builds trees one after another, each correcting errors of the previous one
-    # class weighting (scale_pos_weight) not used in this mild imbalance scenario
     try:
         from xgboost import XGBClassifier
         models["xgboost"] = (
@@ -123,7 +122,6 @@ def candidate_models():
     # Neural network = layers of connected units that learn non-linear patterns
     # small to match small dataset of approx 2000 stays
     # early_stopping holds back 10% of training data and stops when score stops improving
-    # MLPClassifier has no class_weight option which is acceptable in this mild imbalance
     models["mlp"] = (
         MLPClassifier(max_iter = 1000, early_stopping = True, random_state = random_state),
         {"model__hidden_layer_sizes":[(16,), (32,), (32, 16)], # one/two hidden layers

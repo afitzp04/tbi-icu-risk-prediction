@@ -1,0 +1,20 @@
+,lr,xgb
+Arrival mode (all categories),0.2388,0.2059
+ESI (all levels),0.6309,0.3826
+age,0.216,0.2079
+cc_altered_mental,0.0492,0.0
+cc_fall,0.1955,0.1463
+cc_ich,0.0812,0.0991
+cc_impact,0.1351,0.0906
+cc_sdh_sah,0.0309,0.0255
+cc_transfer,0.106,0.0875
+dbp,0.0127,0.0987
+heartrate,0.0554,0.1252
+male,0.0938,0.0755
+o2sat,0.0334,0.0614
+pain_score,0.0377,0.1445
+pain_unable,0.0557,0.0206
+resprate,0.049,0.0367
+sbp,0.0445,0.1144
+temperature,0.0017,0.0712
+triage_bypassed,0.3344,0.5558

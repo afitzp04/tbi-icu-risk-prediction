@@ -380,6 +380,20 @@ def main():
         xgb_shap = tree_shap(joblib.load(xgb_path), X)
         xgb_importance = xgb_shap.abs().mean()
 
+        # group comparison
+        xgb_grouped = xgb_shap.copy()
+        for g, cols in group_cols.items():
+            xgb_grouped[g] = xgb_shap[cols].sum(axis = 1)
+            xgb_grouped = xgb_grouped.drop(columns = cols)
+
+        xgb_importance_grouped = xgb_grouped.abs().mean()
+        both_g = pd.DataFrame({"lr": importance_grouped, "xgb": xgb_importance_grouped})
+        rho_g = spearmanr(both_g["lr"], both_g["xgb"]).correlation
+        top = both_g["lr"].sort_values(ascending = False).head(6).index
+        rho_top = spearmanr(both_g.loc[top, "lr"], both_g.loc[top, "xgb"]).correlation
+        print(f"\nGrouped variables: Spearman rho = {rho_g:.2f} (all), {rho_top:.2f} (top 6 by LR)")
+        both_g.round(4).to_csv(results_dir / "shap_comparison_grouped.csv")        
+
         # both -> compares feature ranking of both LR and XGBoost
         both = pd.DataFrame({"lr_mean_abs_shap": importance, "xgb_mean_abs_shap": xgb_importance})
         both["lr_rank"] = both["lr_mean_abs_shap"].rank(ascending = False).astype(int)

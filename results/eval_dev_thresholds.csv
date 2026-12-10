@@ -1,6 +1,6 @@
 ,threshold
-logistic_regression,0.3453
-random_forest,0.3382
+logistic_regression,0.3112
+random_forest,0.3051
 xgboost,0.313
-lightgbm,0.3431
+lightgbm,0.3119
 mlp,0.2834
