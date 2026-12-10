@@ -12,13 +12,14 @@ Outputs:
         results/eval_<mode>_thresholds.csv              decision threshold for each model
         results/eval_<mode>_sensitivity.csv             direct arrivals sensitivity analysis
         results/eval_<mode>_decision_curve.csv          net benefit by threshold
+        results/eval_<mode>_decision_summary.csv        net benefit of primary model vs best alternative in clinical range
         results/fig_<mode>_decision_curve.png           decision curve with ESI rules
         results/fig_<mode>_roc.png                      ROC curves, all models + ESI
         results/fig_<mode>_calibration.png              calibration curves 
         results/fig_<mode>_calibration_primary.png      calibration of primary model plus risk histogram
         results/fig_<mode>_decision_curve_primary.png   decision curve of primary model vs ESI rules
         results/fig_<mode>_subgroups.png                AUROC gain over ESI by subgroup (primary model)
-        data/processed/predictions_<mode>.pkl   patient-level predictions -> not committed
+        data/processed/predictions_<mode>.pkl           patient-level predictions -> not committed
         
 
 ... where mode is either "dev" or "final"
@@ -71,6 +72,7 @@ target_recall = 0.80               # catch ≥ 80% of ICU patients
 n_boot = 1000                      # bootstrap resamples for confidence intervals
 min_cell = 10                      # suppress subgroup results based on fewer stays than this
 n_folds = 5
+clinical_range = (0.2, 0.5)        # clinically relevant decision thresholds for curve
 
 root = Path(__file__).resolve().parents[1]
 processed = root / "data" / "processed"
@@ -352,6 +354,10 @@ def plot_decision_curve(y, preds, path, title, only = None, threshold = None):
     fig, ax = plt.subplots(figsize = (6.5, 5))
     ax.plot(thr, treat_all, color = "#8a8984", lw = 1.2, label = "Treat all as ICU")
     ax.axhline(0, color = "#b0af9e", lw = 1.2, ls = ":", label = "Treat none")
+
+    # shading for clinically relevant range clinical_range
+    ax.axvspan(*clinical_range, color = "#e8eef8", alpha = 0.6, zorder = 0,
+               label = f"Clinically relevant range ({clinical_range[0]:.2f} to {clinical_range[1]:.2f})")
      
     for name, p in preds.items():
         if name == "esi":
@@ -715,6 +721,25 @@ def main():
         plot_decision_curve(y, preds, results_dir / f"fig_{tag}_decision_curve_primary.png",
                             f"Decision curve, {labels[primary].lower()} ({where})",
                             only = [primary], threshold = thresholds[primary])
+
+    # net benefit summary for clinical_range
+    if primary in preds:
+        in_range = decision["threshold"].between(*clinical_range)
+        rule_cols = [c for c in decision.columns if c.startswith("ESI rule")]
+        alternatives = decision.loc[in_range, ["treat_all", "treat_none"] + rule_cols].max(axis = 1)
+        lr_nb = decision.loc[in_range, labels[primary]]
+        beats = lr_nb > alternatives
+        summary = pd.DataFrame([{
+            "range": f"{clinical_range[0]:.2f} to {clinical_range[1]:.2f}",
+            "share_of_thresholds_lr_best": beats.mean(),
+            "lr_best_from": decision.loc[in_range][beats]["threshold"].min() if beats.any() else np.nan,
+            "lr_best_to": decision.loc[in_range][beats]["threshold"].max() if beats.any() else np.nan,
+            "mean_nb_gain_over_best_alternative": (lr_nb - alternatives).mean()
+        }])
+
+        summary.round(3).to_csv(results_dir / f"eval_{tag}_decision_summary.csv", index = False)
+        print("\nDecision curve within clinically relevant range:")
+        print(summary.round(3).to_string(index = False))
 
     # subgroup plots
     if len(subgroups) and "gain_vs_esi" in subgroups:
