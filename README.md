@@ -164,6 +164,23 @@ python src/eval.py # mode = "final"
 - Saves `results/eval_final_*.csv` and `results/fig_final_*.png`
 - Run only when all code is finished -> cannot be changed based on test results
 
+### 8. Additional analyses
+Each run changes settings in `src/preprocessing.py` and overwrites `train.pkl` and `test.pkl`
+
+| Analysis | Settings | Then run |
+| --- | --- | --- |
+| Feature set A | `feature_set = "A"`, `drop_esi = False` | `preprocessing.py`, `models.py` |
+| Feature set C | `feature_set = "C"`, `drop_esi = False` | `preprocessing.py`, `models.py` |
+| ESI ablation | `feature_set = "B"`, `drop_esi = True` | `preprocessing.py`, `models.py`, `eval.py` (dev and final) |
+
+- Refits all five models without four ESI columns, i.e., 21 features, on the same split
+- Runs the notebook cell `"Ablation figures combined"` to compare logistic regression with and without ESI
+- Saves `ablation_<mode>.csv` and `fig_<mode>_ablation_roc.png`
+
+### 9. Restore defaults
+- Set `feature_set = "B"` and `drop_esi = False` and rerun `python src/preprocessing.py`
+- The patient split is unchanged, but the notebook and `explainability.py` read `train.pkl`, which must hold feature set B
+
 ## Settings
 
 Each file has settings block at the top that can be changed for rerunning the script and those following it accordingly
@@ -179,7 +196,7 @@ Each file has settings block at the top that can be changed for rerunning the sc
 | eval.py | `target_recall` | `0.80` | Sensitivity to choose decision thresholds |
 | eval.py, explainability.py | `search_type` | must match models.py | Which saved models to load |
 
-- `mode = "final"` is run once
+- `mode = "final"` is run once for feature set B, and ablation (`B_noesi`) is evaluated separately on the same test set
 
 ## Outputs
 
@@ -187,13 +204,13 @@ Listed in docstrings at beginning of each script:
 
 | Script | Saved to `results/` |
 | --- | --- |
-| exploration.ipynb | `attrition.csv`, `fig_icu_timing.png`, `fig_triage_boxplots.png` |
+| exploration.ipynb | `attrition.csv`, `fig_icu_timing.png`, `fig_triage_boxplots.png`, `missingness.csv`, `chief_complaint_terms.csv`, `ablation_<mode>.csv`, `fig_<mode>_ablation_roc.png` |
 | models.py | `cv_results_<feature_set>_<search_type>.csv` |
-| eval.py | `eval_<mode>_metrics.csv`, `eval_<mode>_comparisons.csv`, `eval_<mode>_subgroups.csv`, `eval_<mode>_sensitivity.csv`, `eval_<mode>_thresholds.csv`, `eval_<mode>_decision_curve.csv`, `fig_<mode>_roc.png`, `fig_<mode>_calibration.png`, `fig_<mode>_decision_curve.png` |
-| explainability.py | `shap_lr_importance.csv`, `shap_comparison.csv`, `explanatory_odds_ratios.csv`, `fig_shap_lr_bar.png`, `fig_shap_lr_summary.png`, `fig_odds_ratios.png` |
+| eval.py | `eval_<mode>_metrics.csv`, `eval_<mode>_comparisons.csv`, `eval_<mode>_subgroups.csv`, `eval_<mode>_sensitivity.csv`, `eval_<mode>_thresholds.csv`, `eval_<mode>_decision_curve.csv`, `fig_<mode>_roc.png`, `fig_<mode>_calibration.png`, `fig_<mode>_decision_curve.png`, `eval_<mode>_decision_summary.csv`, `eval_<mode>_missed_icu.csv`, `characteristics.csv`, `fig_<mode>_calibration_primary.png`, `fig_<mode>_decision_curve_primary.png`, `fig_<mode>_pr.png`, `fig_<mode>_subgroups.png`, `fig_<mode>_pr.png` |
+| explainability.py | `shap_lr_importance.csv`, `shap_comparison.csv`, `explanatory_odds_ratios.csv`, `fig_shap_lr_bar.png`, `fig_shap_lr_summary.png`, `fig_odds_ratios.png`, `shap_lr_importance_grouped.csv`, `shap_comparison_grouped.csv`, `fig_shap_lr_bar_grouped.png` |
 
 ... where `<mode>` is either `"dev"` or `"final"`
-- Fitted models go to `data/models/` and patient-level predictions go to `data/processed` to stick to data usage agreements and avoid committing to repository
+- Fitted models go to `data/models/` and patient-level predictions go to `data/processed` to stick to data usage agreements and avoid committing to repositoryß
 
 ## Reproducibility
 

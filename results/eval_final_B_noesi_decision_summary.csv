@@ -1,0 +1,2 @@
+range,share_of_thresholds_lr_best,lr_best_from,lr_best_to,mean_nb_gain_over_best_alternative
+0.20 to 0.50,0.484,0.35,0.5,-0.0

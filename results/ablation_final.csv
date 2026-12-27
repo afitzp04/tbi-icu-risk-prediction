@@ -1,0 +1,7 @@
+comparison,auroc,ci_low,ci_high
+Logistic regression (with ESI),0.7483,0.7153,0.7801
+Logistic regression (without ESI),0.7271,0.6936,0.7614
+ESI alone,0.7067,0.6747,0.7384
+Logistic regression (with ESI) minus Logistic regression (without ESI),0.0212,0.0064,0.0352
+Logistic regression (without ESI) minus ESI alone,0.0204,-0.0089,0.0511
+Logistic regression (with ESI) minus ESI alone,0.0416,0.0211,0.0625

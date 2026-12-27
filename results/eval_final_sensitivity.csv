@@ -1,0 +1,2 @@
+analysis,stays,patients,icu_rate,auroc_model,model_ci_low,model_ci_high,auroc_esi,esi_ci_low,esi_ci_high,difference,diff_ci_low,diff_ci_high
+direct arrivals only (transfers excluded),567,556,0.466,0.763,0.722,0.799,0.739,0.701,0.776,0.023,0.001,0.047
