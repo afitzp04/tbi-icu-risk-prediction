@@ -343,7 +343,7 @@ def plot_pr(y, preds, path, title):
     ax.legend(loc = "lower left", fontsize = 8.5, frameon = False, title = "AUPRC", title_fontsize = 8.5)
     
     style(ax)
-    fig.tight_layout
+    fig.tight_layout()
     fig.savefig(path, dpi = 300)
     plt.close(fig)
 
