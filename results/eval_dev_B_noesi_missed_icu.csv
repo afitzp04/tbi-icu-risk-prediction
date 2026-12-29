@@ -1,0 +1,32 @@
+section,characteristic,"ICU, flagged","ICU, missed"
+Stays,,719,179
+"Hours to ICU, median (IQR)",,4.1 (2.8 to 5.7),5.3 (3.9 to 7.4)
+"Continuous, median (IQR)","Age, years",70 (51 to 84),73 (61 to 84)
+"Missing, n (%)","Age, years",fewer than 10,fewer than 10
+"Continuous, median (IQR)","Heart rate, bpm",84 (72 to 97),75 (66 to 86)
+"Missing, n (%)","Heart rate, bpm",suppressed (protects small cell),fewer than 10
+"Continuous, median (IQR)","Systolic BP, mmHg",148 (128 to 164),136 (117 to 154)
+"Missing, n (%)","Systolic BP, mmHg",suppressed (protects small cell),fewer than 10
+"Continuous, median (IQR)","Respiratory rate, /min",18 (16 to 18),16 (16 to 18)
+"Missing, n (%)","Respiratory rate, /min",suppressed (protects small cell),fewer than 10
+"Continuous, median (IQR)","O2 saturation, %",97 (96 to 98),98 (97 to 99)
+"Missing, n (%)","O2 saturation, %",suppressed (protects small cell),fewer than 10
+"Continuous, median (IQR)",Pain score,0 (0 to 6),0 (0 to 5)
+"Missing, n (%)",Pain score,532 (74.0%),37 (20.7%)
+"Flags, n (%)",Male,435 (60.5%),91 (50.8%)
+"Flags, n (%)",Triage bypassed,suppressed (protects small cell),fewer than 10
+"Flags, n (%)",Pain unable to be assessed,156 (21.7%),fewer than 10
+"Flags, n (%)",Complaint: ICH / head bleed,140 (19.5%),13 (7.3%)
+"Flags, n (%)",Complaint: SDH / SAH,168 (23.4%),70 (39.1%)
+"Flags, n (%)",Complaint: transfer,242 (33.7%),61 (34.1%)
+"Flags, n (%)",Complaint: high-energy impact,118 (16.4%),fewer than 10
+"Flags, n (%)",Complaint: altered mental status,51 (7.1%),fewer than 10
+"Flags, n (%)",Complaint: fall,193 (26.8%),115 (64.2%)
+"ESI, n (%)",ESI 1,suppressed (protects small cell),suppressed (protects small cell)
+"ESI, n (%)",ESI 2,215 (29.9%),142 (79.3%)
+"ESI, n (%)",ESI 3 to 5,fewer than 10,fewer than 10
+"ESI, n (%)",ESI missing,suppressed (protects small cell),fewer than 10
+"Arrival, n (%)",Arrival: ambulance,521 (72.5%),159 (88.8%)
+"Arrival, n (%)",Arrival: helicopter,suppressed (protects small cell),fewer than 10
+"Arrival, n (%)",Arrival: unknown,153 (21.3%),fewer than 10
+"Arrival, n (%)",Arrival: walk in,fewer than 10,suppressed (protects small cell)

@@ -1,0 +1,14 @@
+subgroup,level,stays,icu_rate,auroc_model,auroc_model_ci_low,auroc_model_ci_high,auroc_esi,gain_vs_esi,gain_ci_low,gain_ci_high,sensitivity,specificity,ppv,npv,f1,flagged_%
+Triage,Normally triaged,1337,0.318,0.624,0.59,0.657,0.584,0.04,0.003,0.078,suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell)
+Triage,Bypassed,623,0.759,0.677,0.625,0.728,0.552,0.125,0.045,0.208,suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell)
+Sex,Female,888,0.419,0.768,0.734,0.801,0.716,0.052,0.021,0.083,0.763,0.612,0.587,0.782,0.664,54.505
+Sex,Male,1072,0.491,0.737,0.708,0.768,0.713,0.024,-0.001,0.048,0.827,0.445,0.589,0.728,0.688,68.843
+Age,18-64,744,0.501,0.779,0.745,0.811,0.708,0.071,0.041,0.102,0.853,0.547,0.654,0.787,0.74,65.323
+Age,65+,1216,0.432,0.731,0.699,0.759,0.712,0.019,-0.008,0.046,0.764,0.515,0.545,0.742,0.636,60.526
+Race,Asian,47,0.468,0.549,0.379,0.722,0.629,-0.08,-0.268,0.099,suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell)
+Race,Black,95,0.442,0.722,0.622,0.821,0.682,0.04,-0.048,0.13,0.738,0.566,0.574,0.732,0.646,56.842
+Race,Hispanic/Latino,73,0.315,0.704,0.573,0.825,0.637,0.067,-0.066,0.202,suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell),suppressed (protects small cell)
+Race,White,1390,0.388,0.709,0.679,0.737,0.675,0.034,0.009,0.058,0.743,0.542,0.508,0.768,0.603,56.835
+Race,Other/unknown,355,0.763,0.799,0.739,0.852,0.754,0.046,-0.019,0.113,0.952,0.31,0.816,0.667,0.879,89.014
+Transfer,Not transferred,1280,0.465,0.766,0.738,0.791,0.752,0.014,-0.008,0.036,0.802,0.534,0.599,0.756,0.686,62.187
+Transfer,Transferred in,680,0.446,0.73,0.695,0.771,0.647,0.084,0.044,0.121,0.799,0.512,0.568,0.76,0.664,62.647
