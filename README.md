@@ -222,7 +222,7 @@ Listed in docstrings at beginning of each script:
 
 MIMIC data cannot be shared, so without PhysioNet access the pipeline cannot be run on "real" data. The saved results and figures in `results/` show the outputs without identifying patient information.
 
-Markers with credentialed access may reproduce every result by following the Data setup and Running setup sections above.
+With credentialled access, every result may be reproduced by following the Data setup and Running setup sections above. Rerunning regenerates the results files before the manual small-cell suppression, so some cells will show values that are suppressed in the committed files.
 
 For those without access:
 - the committed tables and figures in `results/` are the aggregate outputs of the full pipeline
@@ -233,4 +233,4 @@ For those without access:
 PhysioNet data usage agreement does not allow sharing MIMIC data with third parties. Therefore:
 - Everything in `data/` (raw files, cohort, splits, models, patient-level predictions) is excluded using `.gitignore`
 - Notebooks outputs (including head() previews of patient rows) are stripped before committing using `nbstripout`
-- Aggregate results are committed and subgroup cells with fewer than 10 stays are suppressed
+- Aggregate results are committed, with counts under 10 suppressed and further cells suppressed by hand where small counts could be derived from totals or rates
