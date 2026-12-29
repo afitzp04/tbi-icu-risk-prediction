@@ -216,6 +216,7 @@ Listed in docstrings at beginning of each script:
 
 - Fixed seed (`random_state = 42`) is used for the split, every cross-validation splitter, model, randomised search and bootstrap, so rerunning gives identical results
 - Built-in checks will stop script when a patient's stay is duplicated, or a post-triage column reaches features, or a patient appears in both training and testing sets, or the split does not match the cohort already established and will print error
+- Some small cells in `results/` were suppressed manually after the run, so a rerun will show different suppression in those files
 
 ## Running without MIMIC database access
 
