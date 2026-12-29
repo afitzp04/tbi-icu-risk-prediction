@@ -43,6 +43,8 @@ src/
     
     explainability.py      SHAP (logistic regression and XGBoost) and adjusted
                            odds ratios
+    
+    flag_check.py          training-set check of how much gain comes from bypass flag
 
 results/                   aggregate tables (.csv) and figures (.png) only
 
@@ -176,6 +178,15 @@ Each run changes settings in `src/preprocessing.py` and overwrites `train.pkl` a
 - Refits all five models without four ESI columns, i.e., 21 features, on the same split
 - Runs the notebook cell `"Ablation figures combined"` to compare logistic regression with and without ESI
 - Saves `ablation_<mode>.csv` and `fig_<mode>_ablation_roc.png`
+
+### 9. Bypass flag check
+```bash
+python src/flag_check.py
+```
+- Added after main analysis, and uses training data only, so it can be run at any time after `models.py`
+- Needs feature set B with ESI (`drop_esi = False`), and stops with error otherwise
+- Compares ESI, ESI plus the triage bypass flag, and the full model on out-of-fold predictions, with paired bootstrap CIs
+- Prints results only and saves nothing
 
 ### 9. Restore defaults
 - Set `feature_set = "B"` and `drop_esi = False` and rerun `python src/preprocessing.py`
