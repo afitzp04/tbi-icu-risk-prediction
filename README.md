@@ -221,7 +221,7 @@ Listed in docstrings at beginning of each script:
 | explainability.py | `shap_lr_importance.csv`, `shap_comparison.csv`, `explanatory_odds_ratios.csv`, `fig_shap_lr_bar.png`, `fig_shap_lr_summary.png`, `fig_odds_ratios.png`, `shap_lr_importance_grouped.csv`, `shap_comparison_grouped.csv`, `fig_shap_lr_bar_grouped.png` |
 
 ... where `<mode>` is either `"dev"` or `"final"`
-- Fitted models go to `data/models/` and patient-level predictions go to `data/processed` to stick to data usage agreements and avoid committing to repositoryß
+- Fitted models go to `data/models/` and patient-level predictions go to `data/processed` to stick to data usage agreements and avoid committing to repository
 
 ## Reproducibility
 
