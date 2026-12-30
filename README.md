@@ -17,13 +17,18 @@ pip install -r requirements.txt
 
 python src/preprocessing.py
 
-# run exploration.ipynb notebook as second pass
+# run exploration.ipynb notebook as second pass (see step 3 for which cells)
 
 python src/models.py
 python src/eval.py # dev mode
+
+# run "Explore models genuinely differ" cell in exploration.ipynb
+
 python src/explainability.py
 python src/eval.py # final mode
-```
+
+# ablation and its notebook cell are run last (see step 8)
+
 
 ## Repository layout
 
@@ -128,7 +133,12 @@ python src/preprocessing.py
 
 
 ### 3. Exploration (second pass)
-- Run remaining cells of `exploration.ipynb` i.e., `"Chief complaint terms"`, `"Training baseline figure for reference"` `"Mean absolute difference"`, and `"Descriptive death report"` which require `train.pkl`
+- Keep the same kernel running from the first pass, or rerun the first pass cells
+- Run only these cells, which require `train.pkl` or cohort in memory:
+    - `"Chief complaint terms"`
+    - `"Training baseline figure for reference"`
+    - `"Deaths: descriptive"`
+- Do not use Run All, as the other two cells need files created in later steps (see steps 5 and 8)
 
 
 ### 4. Models
@@ -147,6 +157,7 @@ python src/eval.py # mode = "dev"
 - Reports on AUROC and AUPRC with 95% CIs
 - Saves `results/eval_<mode>_*.csv` and figures `results/fig_<mode>_roc.png`, `_calibration.png`, `_decision_curve.png`
 - Anything with patient-level data is saved to uncommitted folder data/processed
+- Run notebook cell `"Explore models genuinely differ"`, which requires `predictions_dev.pkl`
 
 
 ### 6. Explainability
@@ -176,7 +187,8 @@ Each run changes settings in `src/preprocessing.py` and overwrites `train.pkl` a
 | ESI ablation | `feature_set = "B"`, `drop_esi = True` | `preprocessing.py`, `models.py`, `eval.py` (dev and final) |
 
 - Refits all five models without four ESI columns, i.e., 21 features, on the same split
-- Runs the notebook cell `"Ablation figures combined"` to compare logistic regression with and without ESI
+- Then run the notebook cell `"Ablation figures combined"` with `mode` set to `"dev"` or `"final"`
+    - It requires main and ablation predictions for that mode -> run steps 5 and 7 first
 - Saves `ablation_<mode>.csv` and `fig_<mode>_ablation_roc.png`
 
 ### 9. Bypass flag check
@@ -188,7 +200,7 @@ python src/flag_check.py
 - Compares ESI, ESI plus the triage bypass flag, and the full model on out-of-fold predictions, with paired bootstrap CIs
 - Prints results only and saves nothing
 
-### 9. Restore defaults
+### 10. Restore defaults
 - Set `feature_set = "B"` and `drop_esi = False` and rerun `python src/preprocessing.py`
 - The patient split is unchanged, but the notebook and `explainability.py` read `train.pkl`, which must hold feature set B
 
